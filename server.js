@@ -28,6 +28,18 @@ const DATA_FILE = process.env.DATA_FILE || process.env.LOG_FILE || "./leads.json
 const QUO_API = process.env.QUO_API_BASE || "https://api.quo.com";
 const QUO_VERSION = "2026-03-30";
 
+// Quo connection saved by the /setup page (stored next to the leads file).
+// Environment variables, if set, take priority.
+const CONFIG_FILE = path.join(path.dirname(DATA_FILE), "quo-connection.json");
+let quoConfig = {};
+try { quoConfig = JSON.parse(fs.readFileSync(CONFIG_FILE, "utf8")); } catch {}
+const phoneNumberId = () => QUO_PHONE_NUMBER_ID || quoConfig.phoneNumberId;
+const webhookKey = () => QUO_WEBHOOK_KEY || quoConfig.webhookKey;
+function saveConfig() {
+  fs.writeFileSync(CONFIG_FILE + ".tmp", JSON.stringify(quoConfig, null, 2));
+  fs.renameSync(CONFIG_FILE + ".tmp", CONFIG_FILE);
+}
+
 export const STAGES = ["new", "contacted", "quoted", "won", "lost", "bad_fit"];
 export const SERVICES = ["House wash", "Driveway / concrete", "Roof", "Deck / fence", "Gutters", "Windows", "Commercial", "Other"];
 export const LOST_REASONS = ["Price too high", "Went with someone else", "Stopped responding", "Not ready yet", "Outside service area", "Other"];
@@ -121,7 +133,7 @@ async function sendText(to, content) {
   const res = await fetch(`${QUO_API}/messages`, {
     method: "POST",
     headers: { Authorization: QUO_API_KEY, "Content-Type": "application/json", "Quo-Api-Version": QUO_VERSION },
-    body: JSON.stringify({ content, from: QUO_PHONE_NUMBER_ID, to: [to] }),
+    body: JSON.stringify({ content, from: phoneNumberId(), to: [to] }),
   });
   const body = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(`${res.status} ${body.title || ""}: ${body.message || ""}`);
@@ -154,18 +166,21 @@ function senderOf(event) {
 const app = express();
 app.set("trust proxy", 1);
 const seenDeliveries = new Set();
+const webhookStatus = { lastReceivedAt: null, lastRejectedAt: null };
 
 app.post("/webhooks/quo", express.raw({ type: "application/json" }), async (req, res) => {
   let event;
   try {
-    event = new Webhook(QUO_WEBHOOK_KEY).verify(req.body, {
+    event = new Webhook(webhookKey()).verify(req.body, {
       "webhook-id": req.header("webhook-id"),
       "webhook-timestamp": req.header("webhook-timestamp"),
       "webhook-signature": req.header("webhook-signature"),
     });
   } catch {
+    webhookStatus.lastRejectedAt = new Date().toISOString();
     return res.status(401).send("bad signature");
   }
+  webhookStatus.lastReceivedAt = new Date().toISOString();
   res.status(200).end(); // acknowledge right away so Quo doesn't retry
 
   const deliveryId = req.header("webhook-id");
@@ -233,7 +248,112 @@ const requireAuth = (req, res, next) => {
 app.get("/", requireAuth, (req, res) => res.sendFile(path.join(__dirname, "public", "dashboard.html")));
 
 app.get("/api/leads", requireAuth, (req, res) => {
-  res.json({ leads, stages: STAGES, services: SERVICES, lostReasons: LOST_REASONS });
+  res.json({ leads, stages: STAGES, services: SERVICES, lostReasons: LOST_REASONS, connected: !!(phoneNumberId() && webhookKey()) });
+});
+
+// ----- one-tap Quo setup -----
+async function quo(method, p, body) {
+  const r = await fetch(QUO_API + p, {
+    method,
+    headers: { Authorization: QUO_API_KEY, "Content-Type": "application/json", "Quo-Api-Version": QUO_VERSION },
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  const text = await r.text();
+  let json = null; try { json = JSON.parse(text); } catch {}
+  return { ok: r.ok, status: r.status, json, text };
+}
+function findSigningKey(obj) {
+  let found = null;
+  (function walk(o) {
+    if (found || !o || typeof o !== "object") return;
+    for (const [k, v] of Object.entries(o)) {
+      if (typeof v === "string" && v.startsWith("whsec_")) { found = v; return; }
+      if (typeof v === "string" && /^(key|secret|signingKey|signingSecret|webhookKey)$/i.test(k) && v.length > 16) { found = v; return; }
+      walk(v);
+    }
+  })(obj);
+  return found;
+}
+const escHtml = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const ago = (iso) => { if (!iso) return null; const m = Math.round((Date.now() - Date.parse(iso)) / 60000); return m < 1 ? "just now" : m < 60 ? `${m} min ago` : `${Math.round(m / 60)} h ago`; };
+
+function setupPage({ numbers = [], msg = "", err = "" }) {
+  const connected = phoneNumberId() && webhookKey();
+  const current = numbers.find((n) => n.id === phoneNumberId());
+  const lines = numbers.map((n) => `
+    <form method="post" action="/setup/connect" class="line ${n.id === phoneNumberId() ? "on" : ""}">
+      <input type="hidden" name="phoneNumberId" value="${escHtml(n.id)}">
+      <div><b>${escHtml(n.symbol || "")} ${escHtml(n.name || "Quo line")}</b><br><span>${escHtml(n.formattedNumber || n.phoneNumber || n.id)}</span></div>
+      <button>${n.id === phoneNumberId() ? "Reconnect" : "Use this line"}</button>
+    </form>`).join("");
+  return `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Connect Quo · Kidd's ProWash</title>
+<style>body{margin:0;background:#f4f7fb;font:15px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif;color:#0f172a}
+main{max-width:560px;margin:0 auto;padding:20px 16px}h1{font-size:20px;margin:0 0 4px}p{color:#64748b;margin:0 0 16px}
+.card{background:#fff;border:1px solid #e9eef5;border-radius:14px;padding:16px;margin-bottom:14px}
+.line{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px 0;border-top:1px solid #f1f5f9}
+.line:first-of-type{border-top:0}.line span{color:#64748b;font-size:14px}.line.on b{color:#0b6bcb}
+button{border:0;border-radius:9px;background:#0b6bcb;color:#fff;font-weight:600;padding:10px 14px;font-size:14px;white-space:nowrap}
+.btn2{background:#fff;color:#0f172a;border:1px solid #e2e8f0}.ok{background:#e8f7ee;color:#166534;border-color:#bbf7d0}
+.bad{background:#fdecec;color:#991b1b;border-color:#fecaca;word-break:break-word}.st{display:flex;justify-content:space-between;padding:4px 0}
+.st span:first-child{color:#64748b}a{color:#0b6bcb}</style>
+<main><h1>Connect Quo</h1><p>Pick the Quo line your leads come in on. The app sets up everything else.</p>
+${msg ? `<div class="card ok">${msg}</div>` : ""}${err ? `<div class="card bad">${err}</div>` : ""}
+<div class="card">
+  <div class="st"><span>Status</span><b style="color:${connected ? "#16a34a" : "#b45309"}">${connected ? "Connected" : "Not connected yet"}</b></div>
+  ${connected ? `<div class="st"><span>Line</span><span>${escHtml(current ? `${current.name} ${current.formattedNumber || ""}` : quoConfig.phoneNumber || phoneNumberId())}</span></div>` : ""}
+  <div class="st"><span>Last message from Quo</span><span>${ago(webhookStatus.lastReceivedAt) || "none yet"}</span></div>
+  <div class="st"><span>Lead source number</span><span>${escHtml(LEAD_SOURCE_NUMBER || "not set (any sender)")}</span></div>
+  ${connected && quoConfig.webhookId ? `<form method="post" action="/setup/test" style="margin-top:10px"><button class="btn2">Send a test from Quo</button></form>` : ""}
+</div>
+<div class="card">${lines || "No Quo lines found."}</div>
+<p><a href="/">← Back to leads</a></p></main></html>`;
+}
+
+app.get("/setup", requireAuth, async (req, res) => {
+  if (!QUO_API_KEY) return res.send(setupPage({ err: "QUO_API_KEY isn't set in Render's Environment settings yet." }));
+  const r = await quo("GET", "/phone-numbers");
+  const numbers = r.json?.data || [];
+  const msg = req.query.ok ? "Connected. New leads will now get the intro text automatically."
+    : req.query.tested ? "Test sent. Refresh in a few seconds: “Last message from Quo” should say just now." : "";
+  res.send(setupPage({ numbers, msg, err: r.ok ? "" : `Quo said ${r.status}: ${escHtml(r.json?.message || r.text.slice(0, 200))}. Check QUO_API_KEY.` }));
+});
+
+app.post("/setup/connect", requireAuth, express.urlencoded({ extended: false }), async (req, res) => {
+  const id = String(req.body.phoneNumberId || "");
+  const numbersRes = await quo("GET", "/phone-numbers");
+  const numbers = numbersRes.json?.data || [];
+  const line = numbers.find((n) => n.id === id);
+  if (!line) return res.send(setupPage({ numbers, err: "That line wasn't found in Quo." }));
+
+  const url = `${req.protocol}://${req.get("host")}/webhooks/quo`;
+  // Remove any earlier webhook pointing at this app so leads aren't delivered twice.
+  const existing = await quo("GET", "/webhooks");
+  for (const w of existing.json?.data || []) if (w.url === url) await quo("DELETE", `/webhooks/${w.id}`);
+
+  const created = await quo("POST", "/webhooks", {
+    url, events: ["message.received"], resourceIds: [id], label: "Kidd's ProWash speed-to-lead",
+  });
+  if (!created.ok) return res.send(setupPage({ numbers, err: `Quo said ${created.status}: ${escHtml(created.json?.message || created.text.slice(0, 300))}` }));
+  const key = findSigningKey(created.json);
+  if (!key) return res.send(setupPage({ numbers, err: `Quo created the connection but didn't return a signing key. Send this to Claude: ${escHtml(created.text.slice(0, 600))}` }));
+
+  quoConfig = {
+    phoneNumberId: id, phoneNumber: line.formattedNumber || line.phoneNumber, name: line.name,
+    webhookId: created.json?.data?.id || created.json?.id || null, webhookKey: key, connectedAt: new Date().toISOString(),
+  };
+  saveConfig();
+  res.redirect("/setup?ok=1");
+});
+
+app.post("/setup/test", requireAuth, async (req, res) => {
+  if (!quoConfig.webhookId) return res.redirect("/setup");
+  const r = await quo("POST", `/webhooks/${quoConfig.webhookId}/events/test`, { eventType: "message.received" });
+  if (!r.ok) {
+    const numbers = (await quo("GET", "/phone-numbers")).json?.data || [];
+    return res.send(setupPage({ numbers, err: `Test failed, Quo said ${r.status}: ${escHtml(r.json?.message || r.text.slice(0, 200))}` }));
+  }
+  res.redirect("/setup?tested=1");
 });
 
 app.post("/api/leads", requireAuth, express.json(), async (req, res) => {
