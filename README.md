@@ -1,9 +1,9 @@
-# Kids Pro Wash – Speed-to-Lead + Lead Dashboard
+# Kidd's ProWash – Speed-to-Lead + Lead Dashboard
 
 **1. Auto-text.** When your lead source texts a new lead to your Quo number, the app
 saves the lead and texts them from the same Quo line:
 
-> Hey Victor, this is Chase from Kids Pro Wash. We got your information and we're working on your estimate now!
+> Hey Victor, this is Chase from Kidd's ProWash. We got your information and we're working on your estimate now!
 
 The text shows up in Quo like any other message, so your VA sees it and takes it from
 there. Replies from customers and your VA's texts are ignored. Only new lead texts

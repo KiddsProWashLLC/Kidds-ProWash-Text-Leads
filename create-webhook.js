@@ -22,7 +22,7 @@ const res = await fetch("https://api.quo.com/webhooks", {
     url: `${APP_URL.replace(/\/$/, "")}/webhooks/quo`,
     events: ["message.received"],
     resourceIds: [QUO_PHONE_NUMBER_ID],
-    label: "Kids Pro Wash speed-to-lead",
+    label: "Kidd's ProWash speed-to-lead",
   }),
 });
 console.log(res.status, JSON.stringify(await res.json(), null, 2));

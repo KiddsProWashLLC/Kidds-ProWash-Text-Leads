@@ -1,4 +1,4 @@
-// Kids Pro Wash – speed-to-lead auto-texter + lead dashboard for Quo (formerly OpenPhone)
+// Kidd's ProWash – speed-to-lead auto-texter + lead dashboard for Quo (formerly OpenPhone)
 // Quo calls this app when a text arrives on your number. If it's from your lead
 // source, the app saves the lead and texts them from the same Quo line.
 
@@ -22,7 +22,7 @@ const {
 
 const MESSAGE_TEMPLATE =
   process.env.MESSAGE_TEMPLATE ||
-  "Hey {firstName}, this is Chase from Kids Pro Wash. We got your information and we're working on your estimate now!";
+  "Hey {firstName}, this is Chase from Kidd's ProWash. We got your information and we're working on your estimate now!";
 
 const DATA_FILE = process.env.DATA_FILE || process.env.LOG_FILE || "./leads.json";
 const QUO_API = process.env.QUO_API_BASE || "https://api.quo.com";
@@ -201,14 +201,14 @@ const authToken = DASHBOARD_PASSWORD
 const isAuthed = (req) => !!authToken && (req.headers.cookie || "").split(/;\s*/).includes(`kpw_auth=${authToken}`);
 
 const loginPage = (msg = "") => `<!doctype html><html lang="en"><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1"><title>Kids Pro Wash Leads</title>
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>Kidd's ProWash Leads</title>
 <style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#f4f7fb;font-family:system-ui,-apple-system,"Segoe UI",sans-serif;color:#0f172a}
 form{background:#fff;padding:28px;border-radius:14px;box-shadow:0 1px 3px rgba(15,23,42,.08);width:min(320px,calc(100vw - 32px));box-sizing:border-box}
 h1{font-size:18px;margin:0 0 4px}p{margin:0 0 18px;color:#64748b;font-size:14px}
 input{width:100%;box-sizing:border-box;padding:11px 12px;border:1px solid #cbd5e1;border-radius:8px;font-size:16px;margin-bottom:12px}
 button{width:100%;padding:11px;border:0;border-radius:8px;background:#0b6bcb;color:#fff;font-size:15px;font-weight:600;cursor:pointer}
 .err{color:#b42318;font-size:13px;margin:-4px 0 12px}</style>
-<form method="post" action="/login"><h1>Kids Pro Wash</h1><p>Lead dashboard</p>
+<form method="post" action="/login"><h1>Kidd's ProWash</h1><p>Lead dashboard</p>
 ${msg ? `<div class="err">${msg}</div>` : ""}
 <input type="password" name="password" placeholder="Password" autofocus required><button>Sign in</button></form></html>`;
 
