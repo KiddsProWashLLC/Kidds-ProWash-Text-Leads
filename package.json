@@ -1,0 +1,15 @@
+{
+  "name": "kids-pro-wash-lead-texter",
+  "version": "1.0.0",
+  "type": "module",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "create-webhook": "node create-webhook.js"
+  },
+  "engines": { "node": ">=18" },
+  "dependencies": {
+    "express": "^4.21.0",
+    "svix": "^1.40.0"
+  }
+}
