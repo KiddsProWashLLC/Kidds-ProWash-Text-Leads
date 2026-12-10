@@ -29,6 +29,11 @@ Switch between Today, 7, 30, 90 days or All. Use **+ Add lead** for leads that c
 another way, like a phone call, and optionally send them the intro text. Leads are
 sorted into a service automatically from what they asked for, and you can change it.
 
+## Settings page
+
+Tap **Settings** on the dashboard to connect your Quo line with one tap, send a test,
+and edit the intro text (with a live preview). Changes apply to the next lead.
+
 ## What the lead text must look like
 
 ```
@@ -61,7 +66,6 @@ Any Node host works. Render is the easiest:
 | `LEAD_SOURCE_NUMBER` | the number that texts you leads, e.g. `+14045551234` |
 | `DASHBOARD_PASSWORD` | the password you and your VA use to sign in |
 | `DATA_FILE` | `/var/data/leads.json` |
-| `MESSAGE_TEMPLATE` | optional; change the wording. `{firstName}` becomes the lead's first name |
 
 ### 3. Connect Quo to the app
 On your computer, in this folder:

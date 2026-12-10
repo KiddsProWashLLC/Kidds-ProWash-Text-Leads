@@ -20,7 +20,7 @@ const {
   PORT = 3000,
 } = process.env;
 
-const MESSAGE_TEMPLATE =
+const DEFAULT_MESSAGE =
   process.env.MESSAGE_TEMPLATE ||
   "Hey {firstName}, this is Chase from Kidd's ProWash. We got your information and we're working on your estimate now!";
 
@@ -35,6 +35,7 @@ let quoConfig = {};
 try { quoConfig = JSON.parse(fs.readFileSync(CONFIG_FILE, "utf8")); } catch {}
 const phoneNumberId = () => QUO_PHONE_NUMBER_ID || quoConfig.phoneNumberId;
 const webhookKey = () => QUO_WEBHOOK_KEY || quoConfig.webhookKey;
+const messageTemplate = () => quoConfig.messageTemplate || DEFAULT_MESSAGE;
 function saveConfig() {
   fs.writeFileSync(CONFIG_FILE + ".tmp", JSON.stringify(quoConfig, null, 2));
   fs.renameSync(CONFIG_FILE + ".tmp", CONFIG_FILE);
@@ -141,7 +142,7 @@ async function sendText(to, content) {
 }
 
 async function textLead(lead) {
-  const message = MESSAGE_TEMPLATE.replaceAll("{firstName}", lead.firstName || "there");
+  const message = messageTemplate().replaceAll("{firstName}", lead.firstName || "there");
   try {
     await sendText(lead.phone, message);
     lead.text = { status: "sent", message, at: new Date().toISOString() };
@@ -297,7 +298,7 @@ button{border:0;border-radius:9px;background:#0b6bcb;color:#fff;font-weight:600;
 .btn2{background:#fff;color:#0f172a;border:1px solid #e2e8f0}.ok{background:#e8f7ee;color:#166534;border-color:#bbf7d0}
 .bad{background:#fdecec;color:#991b1b;border-color:#fecaca;word-break:break-word}.st{display:flex;justify-content:space-between;padding:4px 0}
 .st span:first-child{color:#64748b}a{color:#0b6bcb}</style>
-<main><h1>Connect Quo</h1><p>Pick the Quo line your leads come in on. The app sets up everything else.</p>
+<main><h1>Settings</h1><p>Kidd's ProWash lead app</p>
 ${msg ? `<div class="card ok">${msg}</div>` : ""}${err ? `<div class="card bad">${err}</div>` : ""}
 <div class="card">
   <div class="st"><span>Status</span><b style="color:${connected ? "#16a34a" : "#b45309"}">${connected ? "Connected" : "Not connected yet"}</b></div>
@@ -306,6 +307,24 @@ ${msg ? `<div class="card ok">${msg}</div>` : ""}${err ? `<div class="card bad">
   <div class="st"><span>Lead source number</span><span>${escHtml(LEAD_SOURCE_NUMBER || "not set (any sender)")}</span></div>
   ${connected && quoConfig.webhookId ? `<form method="post" action="/setup/test" style="margin-top:10px"><button class="btn2">Send a test from Quo</button></form>` : ""}
 </div>
+<h2 style="font-size:16px;margin:22px 0 4px">Intro text</h2><p>Sent to every new lead the moment they come in. <b>{firstName}</b> becomes their first name.</p>
+<form method="post" action="/setup/message" class="card">
+  <textarea name="message" id="msg" maxlength="480" rows="4" style="width:100%;box-sizing:border-box;padding:10px 12px;border:1px solid #cbd5e1;border-radius:9px;font:inherit;font-size:16px;resize:vertical">${escHtml(messageTemplate())}</textarea>
+  <div style="color:#64748b;font-size:13px;margin:8px 0 4px">Preview</div>
+  <div id="pv" style="background:#e8f0fb;border-radius:14px 14px 14px 4px;padding:10px 12px;white-space:pre-wrap"></div>
+  <div id="cc" style="color:#64748b;font-size:12px;margin:6px 0 12px"></div>
+  <div style="display:flex;gap:8px;justify-content:space-between;flex-wrap:wrap">
+    <button type="submit" name="reset" value="1" class="btn2" ${quoConfig.messageTemplate ? "" : "disabled style=\"opacity:.5\""}>Reset to original</button>
+    <button type="submit">Save text</button>
+  </div>
+</form>
+<script>
+const m=document.getElementById("msg"),pv=document.getElementById("pv"),cc=document.getElementById("cc");
+function up(){const t=m.value.split("{firstName}").join("Victor");pv.textContent=t||" ";const n=t.length;
+cc.textContent=n+" characters"+(n>160?" · sends as "+Math.ceil(n/153)+" texts":"")+(m.value.includes("{firstName}")?"":" · tip: add {firstName} to use their name");}
+m.addEventListener("input",up);up();
+</script>
+<h2 style="font-size:16px;margin:22px 0 4px">Quo line</h2><p>The line your leads come in on.</p>
 <div class="card">${lines || "No Quo lines found."}</div>
 <p><a href="/">← Back to leads</a></p></main></html>`;
 }
@@ -314,7 +333,7 @@ app.get("/setup", requireAuth, async (req, res) => {
   if (!QUO_API_KEY) return res.send(setupPage({ err: "QUO_API_KEY isn't set in Render's Environment settings yet." }));
   const r = await quo("GET", "/phone-numbers");
   const numbers = r.json?.data || [];
-  const msg = req.query.ok ? "Connected. New leads will now get the intro text automatically."
+  const msg = req.query.saved ? "Intro text saved. New leads will get this version." : req.query.ok ? "Connected. New leads will now get the intro text automatically."
     : req.query.tested ? "Test sent. Refresh in a few seconds: “Last message from Quo” should say just now." : "";
   res.send(setupPage({ numbers, msg, err: r.ok ? "" : `Quo said ${r.status}: ${escHtml(r.json?.message || r.text.slice(0, 200))}. Check QUO_API_KEY.` }));
 });
@@ -339,11 +358,20 @@ app.post("/setup/connect", requireAuth, express.urlencoded({ extended: false }),
   if (!key) return res.send(setupPage({ numbers, err: `Quo created the connection but didn't return a signing key. Send this to Claude: ${escHtml(created.text.slice(0, 600))}` }));
 
   quoConfig = {
+    ...quoConfig,
     phoneNumberId: id, phoneNumber: line.formattedNumber || line.phoneNumber, name: line.name,
     webhookId: created.json?.data?.id || created.json?.id || null, webhookKey: key, connectedAt: new Date().toISOString(),
   };
   saveConfig();
   res.redirect("/setup?ok=1");
+});
+
+app.post("/setup/message", requireAuth, express.urlencoded({ extended: false }), async (req, res) => {
+  const text = String(req.body.message || "").trim().slice(0, 480);
+  if (req.body.reset) delete quoConfig.messageTemplate;
+  else if (text) quoConfig.messageTemplate = text;
+  saveConfig();
+  res.redirect("/setup?saved=1");
 });
 
 app.post("/setup/test", requireAuth, async (req, res) => {
