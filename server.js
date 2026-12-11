@@ -2,12 +2,16 @@
 // Quo calls this app when a text arrives on your number. If it's from your lead
 // source, the app saves the lead and texts them from the same Quo line.
 
+// Pay weeks, "this month" and so on are counted in Eastern time.
+process.env.TZ = process.env.TZ || "America/New_York";
+
 import express from "express";
 import { Webhook } from "svix";
 import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
 import { fileURLToPath } from "node:url";
+import { DEFAULT_PAY, computeWeeks, snapshotWeek, leadEarning, round2, ymd, fromYmd } from "./pay.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -36,6 +40,7 @@ try { quoConfig = JSON.parse(fs.readFileSync(CONFIG_FILE, "utf8")); } catch {}
 const phoneNumberId = () => QUO_PHONE_NUMBER_ID || quoConfig.phoneNumberId;
 const webhookKey = () => QUO_WEBHOOK_KEY || quoConfig.webhookKey;
 const messageTemplate = () => quoConfig.messageTemplate || DEFAULT_MESSAGE;
+const paySettings = () => ({ ...DEFAULT_PAY, ...(quoConfig.pay || {}) });
 function saveConfig() {
   fs.writeFileSync(CONFIG_FILE + ".tmp", JSON.stringify(quoConfig, null, 2));
   fs.renameSync(CONFIG_FILE + ".tmp", CONFIG_FILE);
@@ -148,8 +153,22 @@ function load() {
         text: { status: e.status, error: e.error || null, at: e.at },
         stage: "new", stageChangedAt: e.at,
         quote: null, wonAmount: null, lostReason: null, notes: "",
+      }))
+      .map((l) => ({
+        ...l,
+        fromLeadGuy: l.fromLeadGuy ?? l.source === "auto",
+        closedAt: l.stage === "won" ? (l.closedAt || l.stageChangedAt || l.createdAt) : null,
       }));
   } catch { leads = []; }
+}
+
+// Lead guy payments we've marked as sent (one per pay week).
+const PAYOUTS_FILE = path.join(path.dirname(DATA_FILE), "payouts.json");
+let payouts = [];
+try { payouts = JSON.parse(fs.readFileSync(PAYOUTS_FILE, "utf8")); } catch {}
+function savePayouts() {
+  fs.writeFileSync(PAYOUTS_FILE + ".tmp", JSON.stringify(payouts, null, 2));
+  fs.renameSync(PAYOUTS_FILE + ".tmp", PAYOUTS_FILE);
 }
 function save() {
   const tmp = DATA_FILE + ".tmp";
@@ -160,6 +179,7 @@ load();
 
 function newLead(fields, source) {
   const now = new Date().toISOString();
+  const stage = STAGES.includes(fields.stage) ? fields.stage : "new";
   return {
     id: crypto.randomUUID(),
     createdAt: now,
@@ -168,9 +188,18 @@ function newLead(fields, source) {
     service: SERVICES.includes(fields.service) ? fields.service : guessService(fields.request || ""),
     source,
     text: null,
-    stage: STAGES.includes(fields.stage) ? fields.stage : "new", stageChangedAt: now,
-    quote: num(fields.quote), wonAmount: num(fields.wonAmount), lostReason: null, notes: fields.notes || "",
+    stage, stageChangedAt: now,
+    closedAt: stage === "won" ? (dateToIso(fields.closedAt) || now) : null,
+    fromLeadGuy: source === "auto" ? true : !!fields.fromLeadGuy,
+    quote: num(fields.quote), wonAmount: num(fields.wonAmount),
+    lostReason: LOST_REASONS.includes(fields.lostReason) ? fields.lostReason : null, notes: fields.notes || "",
   };
+}
+// "2026-12-11" from a date box -> noon that day, Eastern
+function dateToIso(v) {
+  if (!v || !/^\d{4}-\d{2}-\d{2}$/.test(String(v))) return null;
+  const d = fromYmd(v); d.setHours(12, 0, 0, 0);
+  return d.toISOString();
 }
 function num(v) {
   if (v === null || v === undefined || v === "") return null;
@@ -277,11 +306,38 @@ app.post("/webhooks/quo", express.raw({ type: "*/*" }), async (req, res) => {
   logActivity({ ...base, result: lead.text.status === "sent" ? `Lead saved: ${lead.name}, intro text sent` : `Lead saved: ${lead.name}, but the text failed (${lead.text.error})`, ok: lead.text.status === "sent" });
 });
 
-// ----- dashboard login -----
-const authToken = DASHBOARD_PASSWORD
+// ----- logins: owner (full access) and lead guy (his pay only) -----
+const ownerToken = DASHBOARD_PASSWORD
   ? crypto.createHmac("sha256", "kpw-dashboard").update(DASHBOARD_PASSWORD).digest("hex")
   : null;
-const isAuthed = (req) => !!authToken && (req.headers.cookie || "").split(/;\s*/).includes(`kpw_auth=${authToken}`);
+const partnerToken = () => quoConfig.pay?.partnerHash
+  ? crypto.createHmac("sha256", "kpw-partner").update(quoConfig.pay.partnerHash).digest("hex")
+  : null;
+function roleOf(req) {
+  const cookies = (req.headers.cookie || "").split(/;\s*/);
+  if (ownerToken && cookies.includes(`kpw_auth=${ownerToken}`)) return "owner";
+  const pt = partnerToken();
+  if (pt && cookies.includes(`kpw_auth=${pt}`)) return "partner";
+  return null;
+}
+function hashPassword(pw, salt = crypto.randomBytes(16).toString("hex")) {
+  return { salt, hash: crypto.scryptSync(String(pw), salt, 32).toString("hex") };
+}
+function checkPartnerPassword(pw) {
+  const p = quoConfig.pay;
+  if (!p?.partnerHash || !p?.partnerSalt) return false;
+  const a = Buffer.from(hashPassword(pw, p.partnerSalt).hash, "hex"), b = Buffer.from(p.partnerHash, "hex");
+  return a.length === b.length && crypto.timingSafeEqual(a, b);
+}
+const sameText = (a, b) => {
+  const x = Buffer.from(String(a)), y = Buffer.from(String(b));
+  return x.length === y.length && crypto.timingSafeEqual(x, y);
+};
+
+// Slow down password guessing: 10 wrong tries per 15 minutes per device.
+const failedLogins = new Map();
+const tooManyTries = (ip) => (failedLogins.get(ip) || []).filter((t) => Date.now() - t < 15 * 60e3).length >= 10;
+const noteFailure = (ip) => failedLogins.set(ip, [...(failedLogins.get(ip) || []).filter((t) => Date.now() - t < 15 * 60e3), Date.now()]);
 
 const loginPage = (msg = "") => `<!doctype html><html lang="en"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><title>Kidd's ProWash Leads</title>
@@ -291,24 +347,36 @@ h1{font-size:18px;margin:0 0 4px}p{margin:0 0 18px;color:#64748b;font-size:14px}
 input{width:100%;box-sizing:border-box;padding:11px 12px;border:1px solid #cbd5e1;border-radius:8px;font-size:16px;margin-bottom:12px}
 button{width:100%;padding:11px;border:0;border-radius:8px;background:#0b6bcb;color:#fff;font-size:15px;font-weight:600;cursor:pointer}
 .err{color:#b42318;font-size:13px;margin:-4px 0 12px}</style>
-<form method="post" action="/login"><h1>Kidd's ProWash</h1><p>Lead dashboard</p>
+<form method="post" action="/login"><h1>Kidd's ProWash</h1><p>Sign in</p>
 ${msg ? `<div class="err">${msg}</div>` : ""}
-<input type="password" name="password" placeholder="Password" autofocus required><button>Sign in</button></form></html>`;
+<input type="password" name="password" placeholder="Password" autocomplete="current-password" autofocus required><button>Sign in</button></form></html>`;
 
-app.get("/login", (req, res) => res.send(loginPage(authToken ? "" : "Set DASHBOARD_PASSWORD on your host to sign in.")));
+app.get("/login", (req, res) => res.send(loginPage(ownerToken ? "" : "Set DASHBOARD_PASSWORD on your host to sign in.")));
 app.post("/login", express.urlencoded({ extended: false }), (req, res) => {
-  if (!authToken || req.body.password !== DASHBOARD_PASSWORD) return res.status(401).send(loginPage("Wrong password."));
+  if (tooManyTries(req.ip)) return res.status(429).send(loginPage("Too many tries. Wait 15 minutes and try again."));
+  const pw = String(req.body.password || "");
+  let token = null, home = "/";
+  if (ownerToken && sameText(pw, DASHBOARD_PASSWORD)) token = ownerToken;
+  else if (checkPartnerPassword(pw)) { token = partnerToken(); home = "/partner"; }
+  if (!token) { noteFailure(req.ip); return res.status(401).send(loginPage("Wrong password.")); }
   const secure = req.secure ? "; Secure" : "";
-  res.setHeader("Set-Cookie", `kpw_auth=${authToken}; HttpOnly; SameSite=Lax; Path=/; Max-Age=${60 * 60 * 24 * 90}${secure}`);
-  res.redirect("/");
+  res.setHeader("Set-Cookie", `kpw_auth=${token}; HttpOnly; SameSite=Lax; Path=/; Max-Age=${60 * 60 * 24 * 90}${secure}`);
+  res.redirect(home);
 });
 app.get("/logout", (req, res) => {
   res.setHeader("Set-Cookie", "kpw_auth=; Path=/; Max-Age=0");
   res.redirect("/login");
 });
 
-const requireAuth = (req, res, next) => {
-  if (isAuthed(req)) return next();
+const requireAuth = (req, res, next) => { // owner only
+  const role = roleOf(req);
+  if (role === "owner") return next();
+  if (req.path.startsWith("/api/")) return res.status(role ? 403 : 401).json({ error: role ? "Not allowed" : "Sign in again" });
+  res.redirect(role === "partner" ? "/partner" : "/login");
+};
+const requirePartner = (req, res, next) => { // lead guy, or the owner previewing his page
+  const role = roleOf(req);
+  if (role) { req.role = role; return next(); }
   if (req.path.startsWith("/api/")) return res.status(401).json({ error: "Sign in again" });
   res.redirect("/login");
 };
@@ -316,7 +384,70 @@ const requireAuth = (req, res, next) => {
 app.get("/", requireAuth, (req, res) => res.sendFile(path.join(__dirname, "public", "dashboard.html")));
 
 app.get("/api/leads", requireAuth, (req, res) => {
-  res.json({ leads, stages: STAGES, services: SERVICES, lostReasons: LOST_REASONS, connected: !!(phoneNumberId() && webhookKey()) });
+  const pay = paySettings();
+  res.json({
+    leads, stages: STAGES, services: SERVICES, lostReasons: LOST_REASONS, connected: !!(phoneNumberId() && webhookKey()),
+    pay: { leadFee: pay.leadFee, rate: pay.rate, partnerName: pay.partnerName, partnerLogin: !!pay.partnerHash },
+    weeks: computeWeeks(leads, payouts, pay),
+  });
+});
+
+// ----- lead guy pay (owner) -----
+app.post("/api/pay-settings", requireAuth, express.json(), (req, res) => {
+  const b = req.body || {};
+  const pay = { ...(quoConfig.pay || {}) };
+  if ("leadFee" in b) { const v = num(b.leadFee); if (v === null || v > 1000) return res.status(400).json({ error: "Per-lead pay doesn't look right" }); pay.leadFee = v; }
+  if ("rate" in b) { const v = num(b.rate); if (v === null || v > 100) return res.status(400).json({ error: "Commission % must be between 0 and 100" }); pay.rate = v; }
+  if ("partnerName" in b) pay.partnerName = String(b.partnerName).trim().slice(0, 60) || DEFAULT_PAY.partnerName;
+  if (b.partnerPassword) {
+    const pw = String(b.partnerPassword);
+    if (pw.length < 6) return res.status(400).json({ error: "Use at least 6 characters for his password" });
+    if (DASHBOARD_PASSWORD && pw === DASHBOARD_PASSWORD) return res.status(400).json({ error: "His password can't be the same as yours" });
+    const { salt, hash } = hashPassword(pw);
+    pay.partnerSalt = salt; pay.partnerHash = hash; // changing it signs him out everywhere
+  }
+  if (b.removePartnerLogin) { delete pay.partnerSalt; delete pay.partnerHash; }
+  quoConfig.pay = pay;
+  saveConfig();
+  const p = paySettings();
+  res.json({ leadFee: p.leadFee, rate: p.rate, partnerName: p.partnerName, partnerLogin: !!p.partnerHash });
+});
+
+app.post("/api/payouts", requireAuth, express.json(), (req, res) => {
+  const key = String(req.body?.weekStart || "");
+  const week = computeWeeks(leads, payouts, paySettings()).find((w) => w.weekStart === key);
+  if (!week) return res.status(404).json({ error: "Week not found" });
+  if (week.status === "in_progress") return res.status(400).json({ error: "This week isn't over yet" });
+  payouts = payouts.filter((p) => p.weekStart !== key);
+  payouts.push({ ...snapshotWeek(week, paySettings()), note: String(req.body?.note || "").slice(0, 200) });
+  savePayouts();
+  res.json({ ok: true });
+});
+app.delete("/api/payouts/:weekStart", requireAuth, (req, res) => {
+  payouts = payouts.filter((p) => p.weekStart !== req.params.weekStart);
+  savePayouts();
+  res.json({ ok: true });
+});
+
+// ----- lead guy's own page -----
+const PARTNER_STATUS = { won: "Closed", lost: "Not closed", bad_fit: "Not a good fit", new: "In progress", contacted: "In progress", quoted: "In progress" };
+app.get("/partner", requirePartner, (req, res) => res.sendFile(path.join(__dirname, "public", "partner.html")));
+app.get("/api/partner", requirePartner, (req, res) => {
+  const pay = paySettings();
+  // Only what he needs: no customer phone numbers, addresses, notes or messages.
+  const mine = leads.filter((l) => l.fromLeadGuy).map((l) => {
+    const e = leadEarning(l, pay);
+    return {
+      id: l.id, createdAt: l.createdAt, name: l.name, service: l.service,
+      status: PARTNER_STATUS[l.stage] || "In progress",
+      price: l.stage === "won" ? l.wonAmount : null, closedAt: l.closedAt,
+      fee: e.fee, commission: e.commission, earned: e.total,
+    };
+  });
+  res.json({
+    viewer: req.role, name: pay.partnerName, leadFee: pay.leadFee, rate: pay.rate,
+    leads: mine, weeks: computeWeeks(leads, payouts, pay),
+  });
 });
 
 // ----- one-tap Quo setup -----
@@ -475,7 +606,13 @@ app.patch("/api/leads/:id", requireAuth, express.json(), (req, res) => {
   if ("stage" in b && STAGES.includes(b.stage) && b.stage !== lead.stage) {
     lead.stage = b.stage;
     lead.stageChangedAt = new Date().toISOString();
+    lead.closedAt = lead.stage === "won" ? new Date().toISOString() : null;
   }
+  if ("closedAt" in b && lead.stage === "won") {
+    const iso = dateToIso(b.closedAt);
+    if (iso && (!lead.closedAt || ymd(lead.closedAt) !== b.closedAt)) lead.closedAt = iso;
+  }
+  if ("fromLeadGuy" in b) lead.fromLeadGuy = !!b.fromLeadGuy;
   if ("service" in b && SERVICES.includes(b.service)) lead.service = b.service;
   if ("quote" in b) lead.quote = num(b.quote);
   if ("wonAmount" in b) lead.wonAmount = num(b.wonAmount);

@@ -29,6 +29,29 @@ Switch between Today, 7, 30, 90 days or All. Use **+ Add lead** for leads that c
 another way, like a phone call, and optionally send them the intro text. Leads are
 sorted into a service automatically from what they asked for, and you can change it.
 
+## CEO dashboard
+
+- **Overview:** revenue, what you keep after paying the lead guy, what he's paid, close rate, leads,
+  jobs closed, average job, open estimates, revenue per lead, cost per job, days to close, charts,
+  funnel, lost reasons, results by service, lead guy return, and follow-ups. Pick any period
+  (this week, last month, this year, custom). Arrows compare with the period before.
+- **Leads:** every lead, filtered by status (open, won, lost…), service, source, received or closed
+  date, and search; sort by date, price or name; export to CSV.
+- **Payouts:** lead guy pay week by week (Sun–Sat, paid the Sunday after), ready-to-pay weeks with a
+  Mark paid button, monthly and yearly totals, CSV export, and his settings ($ per lead, commission %,
+  his login password).
+
+## Lead guy login
+
+Set his password on the Payouts tab. He signs in at the same address with his own password and only
+sees his page: this Sunday's payout so far, anything not paid yet, paid this month and year, weekly
+and monthly history, and his leads (name, service, status, job price, what he earned). He can't see
+customer phone numbers, addresses or notes, and can't change anything.
+
+Pay rules: $5 for every lead he sends (counted the week it comes in) + 12% of the job price for every
+job marked Won (counted the week it's marked Won). Leads you add by hand only count if
+"Came from the lead guy" is checked.
+
 ## Settings page
 
 Tap **Settings** on the dashboard to connect your Quo line with one tap, send a test,

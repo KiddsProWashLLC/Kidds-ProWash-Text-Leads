@@ -1,0 +1,208 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Kidd's ProWash · Your payouts</title>
+<style>
+:root{--bg:#f4f7fb;--ink:#0f172a;--muted:#64748b;--line:#e2e8f0;--soft:#f1f5f9;--brand:#0b6bcb;--brand-soft:#e7f0fb;--good:#16a34a;--good-soft:#e8f7ee;--bad:#dc2626;--bad-soft:#fdecec;--warn-soft:#fef3e2}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;-webkit-font-smoothing:antialiased}
+button,select{font:inherit;color:inherit}
+.hide{display:none!important}
+.top{background:#fff;border-bottom:1px solid var(--line)}
+.top-in{max-width:960px;margin:0 auto;padding:12px 16px;display:flex;align-items:center;gap:10px}
+.logo{width:34px;height:34px;border-radius:9px;background:var(--brand);color:#fff;display:grid;place-items:center;font-weight:800;font-size:12px}
+.top b{display:block;font-size:15px;line-height:1.1}.top span{color:var(--muted);font-size:12px}
+.top a{margin-left:auto;color:var(--muted);font-size:13px;text-decoration:none}
+.preview{background:#fff7ed;color:#9a3412;text-align:center;padding:8px 16px;font-size:13px;font-weight:600}
+main{max-width:960px;margin:0 auto;padding:16px;display:grid;gap:16px}
+h1{font-size:22px;margin:4px 0 0}
+.sub{color:var(--muted)}
+.hero{background:linear-gradient(135deg,#0b6bcb,#0a58a8);color:#fff;border-radius:16px;padding:20px}
+.hero .l{opacity:.85;font-size:13px;font-weight:650;text-transform:uppercase;letter-spacing:.04em}
+.hero .v{font-size:40px;font-weight:800;margin:4px 0;font-variant-numeric:tabular-nums}
+.hero .h{opacity:.9;font-size:14px}
+.hero .math{margin-top:12px;display:grid;gap:4px;background:rgba(255,255,255,.12);border-radius:10px;padding:10px 12px;font-size:14px}
+.hero .math div{display:flex;justify-content:space-between;gap:10px}
+.kpis{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+.kpi{background:#fff;border:1px solid #e9eef5;border-radius:14px;padding:14px 16px}
+.kpi .l{color:var(--muted);font-size:12px;font-weight:650;text-transform:uppercase;letter-spacing:.04em}
+.kpi .v{font-size:24px;font-weight:750;margin:4px 0 2px;font-variant-numeric:tabular-nums}
+.kpi .h{color:var(--muted);font-size:12px}
+.kpi.owed{background:var(--warn-soft);border-color:#fde68a}
+.card{background:#fff;border:1px solid #e9eef5;border-radius:14px;padding:16px;min-width:0}
+.card h2{font-size:15px;margin:0 0 12px;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.card h2 small{color:var(--muted);font-weight:500;font-size:12px}
+.card h2 .r{margin-left:auto;display:flex;gap:8px}
+select,.btn{padding:6px 10px;border:1px solid var(--line);border-radius:8px;background:#fff;font-size:13px}
+.btn{cursor:pointer;font-weight:600}
+table{width:100%;border-collapse:collapse}
+th{text-align:left;color:var(--muted);font-size:12px;font-weight:650;padding:7px 8px;border-bottom:1px solid var(--line);white-space:nowrap}
+td{padding:9px 8px;border-bottom:1px solid var(--soft);font-variant-numeric:tabular-nums}
+th.r,td.r{text-align:right}
+tr.tot td{font-weight:750;border-top:2px solid var(--line);border-bottom:0}
+.tscroll{overflow-x:auto}
+.pill{display:inline-block;padding:3px 9px;border-radius:999px;font-size:12px;font-weight:650;white-space:nowrap}
+.p-closed{background:var(--good-soft);color:#166534}.p-not{background:var(--bad-soft);color:#991b1b}.p-prog{background:var(--brand-soft);color:var(--brand)}.p-fit{background:var(--soft);color:var(--muted)}
+.p-paid{background:var(--good-soft);color:#166534}.p-due{background:var(--warn-soft);color:#92400e}
+.chips{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}
+.chip{border:1px solid var(--line);background:#fff;border-radius:999px;padding:6px 12px;cursor:pointer;font-size:13px;font-weight:650;color:var(--muted)}
+.chip.on{background:var(--ink);border-color:var(--ink);color:#fff}
+.empty{color:var(--muted);text-align:center;padding:18px 0}
+.how{color:var(--muted);font-size:13px}
+.lcards{display:none}
+.lcard{display:grid;grid-template-columns:1fr auto;gap:2px 10px;padding:11px 2px;border-top:1px solid var(--soft)}
+.lcard .nm{font-weight:650}.lcard .s{color:var(--muted);font-size:12px}.lcard .rt{text-align:right}
+.wcards{display:none}.wcard{display:flex;justify-content:space-between;gap:10px;padding:11px 2px;border-top:1px solid var(--soft)}.wcard:first-child{border-top:0}.wcard .s{color:var(--muted);font-size:12px}.wcard .rt{text-align:right}
+@media (max-width:720px){.wtable{display:none}.wcards{display:block}.kpis{grid-template-columns:1fr 1fr}.kpis .kpi:first-child{grid-column:1/-1}.hero .v{font-size:34px}.lt{display:none}.lcards{display:block}.hide-sm{display:none}}
+</style>
+</head>
+<body>
+<div class="preview hide" id="preview">You're viewing his page as the owner. This is exactly what he sees.</div>
+<header class="top"><div class="top-in"><div class="logo">KPW</div><div><b>Kidd's ProWash</b><span>Lead payouts</span></div><a href="/logout">Sign out</a></div></header>
+<main>
+  <div><h1 id="hello">Your payouts</h1><div class="sub" id="terms"></div></div>
+
+  <div class="hero" id="hero"></div>
+  <div class="kpis" id="kpis"></div>
+
+  <div class="card"><h2>Weekly payouts <small>Sun–Sat, paid the Sunday after</small><span class="r"><button class="btn" id="exportWeeks">⬇ CSV</button></span></h2>
+    <div class="tscroll wtable" id="weeks"></div><div class="wcards" id="wcards"></div><div id="weeksMore" style="text-align:center;padding-top:10px"></div></div>
+
+  <div class="card"><h2>By month <span class="r"><select id="year" aria-label="Year"></select></span></h2><div class="tscroll" id="months"></div></div>
+
+  <div class="card"><h2>Your leads <span class="r"><select id="month" aria-label="Month"></select><button class="btn" id="exportLeads">⬇ CSV</button></span></h2>
+    <div class="chips" id="chips"></div>
+    <div class="tscroll lt"><table><thead><tr><th>Date</th><th>Name</th><th>Service</th><th>Status</th><th class="r">Job price</th><th class="r">You earn</th></tr></thead><tbody id="leads"></tbody></table></div>
+    <div class="lcards" id="lcards"></div>
+    <div id="leadsMore" style="text-align:center;padding-top:10px"></div>
+  </div>
+  <p class="how" id="how"></p>
+</main>
+<script>
+const D = { leads:[], weeks:[], leadFee:5, rate:12, name:"", filter:"all", shownW:8, shownL:50 };
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const money = (n) => (n || n === 0) ? Number(n).toLocaleString("en-US",{style:"currency",currency:"USD",minimumFractionDigits:Math.round(n*100)%100?2:0,maximumFractionDigits:2}) : "—";
+const fromYmd = (s) => { const [y,m,d] = String(s).split("-").map(Number); return new Date(y, m-1, d); };
+const fmtD = (d) => new Date(d).toLocaleDateString("en-US",{month:"short",day:"numeric"});
+const ymdL = (d) => { const x = new Date(d); return `${x.getFullYear()}-${String(x.getMonth()+1).padStart(2,"0")}-${String(x.getDate()).padStart(2,"0")}`; };
+const range = (w) => `${fmtD(fromYmd(w.weekStart))} – ${fmtD(fromYmd(w.weekEnd))}`;
+const STATUS_CLS = { "Closed":"p-closed", "Not closed":"p-not", "In progress":"p-prog", "Not a good fit":"p-fit" };
+
+async function load(){
+  const r = await fetch("/api/partner", { cache:"no-store" });
+  if (r.status === 401) { location.href = "/login"; return; }
+  Object.assign(D, await r.json());
+  render();
+}
+
+function render(){
+  $("#preview").classList.toggle("hide", D.viewer !== "owner");
+  $("#hello").textContent = D.name ? `Hi ${D.name.split(" ")[0]}` : "Your payouts";
+  $("#terms").textContent = `${money(D.leadFee)} for every lead you send + ${D.rate}% of every job we close`;
+  const W = D.weeks, cur = W.find(w => w.status === "in_progress"), due = W.filter(w => w.status === "due");
+  const now = new Date();
+
+  // Next payout: the week that's still open pays this coming Sunday.
+  const next = cur || { total:0, leadCount:0, leadFees:0, closedCount:0, closedRevenue:0, commission:0, payDate: ymdL(new Date(now.getFullYear(), now.getMonth(), now.getDate() + (7 - now.getDay()))) };
+  $("#hero").innerHTML = `<div class="l">Coming Sunday, ${fromYmd(next.payDate).toLocaleDateString("en-US",{month:"long",day:"numeric"})}</div>
+    <div class="v">${money(next.total)}</div>
+    <div class="h">${cur ? `For ${range(cur)} · still adding up until Saturday night` : "Nothing yet this week"}</div>
+    <div class="math"><div><span>${next.leadCount} lead${next.leadCount===1?"":"s"} × ${money(D.leadFee)}</span><b>${money(next.leadFees)}</b></div>
+      <div><span>${D.rate}% of ${money(next.closedRevenue)} in closed jobs (${next.closedCount})</span><b>${money(next.commission)}</b></div></div>`;
+
+  const paid = W.filter(w => w.status === "paid");
+  const mKey = ymdL(now).slice(0,7);
+  const paidMonth = paid.filter(w => w.paidAt && ymdL(w.paidAt).startsWith(mKey)).reduce((a,w)=>a+w.paidTotal,0);
+  const paidYear = paid.filter(w => w.paidAt && new Date(w.paidAt).getFullYear() === now.getFullYear()).reduce((a,w)=>a+w.paidTotal,0);
+  const owed = due.reduce((a,w)=>a+w.total,0);
+  $("#kpis").innerHTML = (owed ? `<div class="kpi owed"><div class="l">Ready to be paid</div><div class="v">${money(owed)}</div><div class="h">${due.map(range).join(", ")}</div></div>` : "")
+    + `<div class="kpi"><div class="l">Paid this month</div><div class="v">${money(paidMonth)}</div><div class="h">${now.toLocaleDateString("en-US",{month:"long"})}</div></div>
+       <div class="kpi"><div class="l">Paid this year</div><div class="v">${money(paidYear)}</div><div class="h">${now.getFullYear()}</div></div>
+       ${owed ? "" : `<div class="kpi"><div class="l">Jobs closed from your leads</div><div class="v">${D.leads.filter(l=>l.status==="Closed").length}</div><div class="h">of ${D.leads.length} leads, all time</div></div>`}`;
+
+  // weeks
+  const sw = W.slice(0, D.shownW);
+  $("#weeks").innerHTML = W.length ? `<table><tr><th>Week</th><th>Pays on</th><th class="r">Leads</th><th class="r">Closed</th><th class="r hide-sm">Lead pay</th><th class="r hide-sm">Commission</th><th class="r">Total</th><th>Status</th></tr>
+    ${sw.map(w => `<tr><td>${range(w)}</td><td>${fmtD(fromYmd(w.payDate))}</td><td class="r">${w.leadCount}</td><td class="r">${w.closedCount}</td><td class="r hide-sm">${money(w.leadFees)}</td><td class="r hide-sm">${money(w.commission)}</td>
+      <td class="r"><b>${money(w.status === "paid" ? w.paidTotal : w.total)}</b></td>
+      <td>${w.status === "paid" ? `<span class="pill p-paid">Paid ${fmtD(w.paidAt)}</span>` : w.status === "due" ? `<span class="pill p-due">Not paid yet</span>` : `<span class="pill p-prog">This week</span>`}</td></tr>`).join("")}</table>`
+    : `<div class="empty">No payouts yet</div>`;
+  $("#wcards").innerHTML = sw.map(w => `<div class="wcard"><div><b>${range(w)}</b><div class="s">Pays ${fmtD(fromYmd(w.payDate))} · ${w.leadCount} leads · ${w.closedCount} closed</div></div>
+    <div class="rt"><b>${money(w.status === "paid" ? w.paidTotal : w.total)}</b><div>${w.status === "paid" ? `<span class="pill p-paid">Paid ${fmtD(w.paidAt)}</span>` : w.status === "due" ? `<span class="pill p-due">Not paid yet</span>` : `<span class="pill p-prog">This week</span>`}</div></div></div>`).join("");
+  $("#weeksMore").innerHTML = W.length > sw.length ? `<button class="btn" id="moreW">Show all ${W.length} weeks</button>` : "";
+
+  // months
+  const years = [...new Set(W.map(w => fromYmd(w.payDate).getFullYear()))].sort((a,b)=>b-a);
+  if (!years.length) years.push(now.getFullYear());
+  const ys = $("#year"), keep = ys.value;
+  ys.innerHTML = years.map(y => `<option>${y}</option>`).join("");
+  ys.value = years.includes(Number(keep)) ? keep : String(years[0]);
+  const Y = Number(ys.value);
+  const rows = Array.from({length:12}, (_, m) => {
+    const ws = W.filter(w => { const d = fromYmd(w.payDate); return d.getFullYear() === Y && d.getMonth() === m; });
+    const s = (k) => ws.reduce((a,w)=>a+w[k],0);
+    return { m, n: ws.length, leads: s("leadCount"), closed: s("closedCount"), fees: s("leadFees"), com: s("commission"), total: s("total"),
+      paid: ws.filter(w=>w.status==="paid").reduce((a,w)=>a+w.paidTotal,0) };
+  }).filter(r => r.n);
+  const T = rows.reduce((a,r) => { for (const k of ["leads","closed","fees","com","total","paid"]) a[k] = (a[k]||0) + r[k]; return a; }, {});
+  $("#months").innerHTML = rows.length ? `<table><tr><th>Month</th><th class="r hide-sm">Leads</th><th class="r hide-sm">Closed</th><th class="r hide-sm">Lead pay</th><th class="r hide-sm">Commission</th><th class="r">Earned</th><th class="r">Paid to you</th></tr>
+    ${rows.map(r => `<tr><td>${new Date(Y, r.m, 1).toLocaleDateString("en-US",{month:"long"})}</td><td class="r hide-sm">${r.leads}</td><td class="r hide-sm">${r.closed}</td><td class="r hide-sm">${money(r.fees)}</td><td class="r hide-sm">${money(r.com)}</td><td class="r">${money(r.total)}</td><td class="r"><b>${money(r.paid)}</b></td></tr>`).join("")}
+    <tr class="tot"><td>${Y} total</td><td class="r hide-sm">${T.leads}</td><td class="r hide-sm">${T.closed}</td><td class="r hide-sm">${money(T.fees)}</td><td class="r hide-sm">${money(T.com)}</td><td class="r">${money(T.total)}</td><td class="r">${money(T.paid)}</td></tr></table>`
+    : `<div class="empty">Nothing for ${Y} yet</div>`;
+
+  renderLeads();
+  $("#how").textContent = `How it's counted: you earn ${money(D.leadFee)} the week a lead comes in, and ${D.rate}% of the job price the week we mark the job closed. Each week runs Sunday through Saturday and is paid the Sunday after.`;
+}
+
+function monthOptions(){
+  const ms = [...new Set(D.leads.map(l => ymdL(l.createdAt).slice(0,7)))].sort().reverse();
+  const sel = $("#month"), keep = sel.value;
+  sel.innerHTML = `<option value="">All months</option>` + ms.map(m => `<option value="${m}">${fromYmd(m + "-01").toLocaleDateString("en-US",{month:"long",year:"numeric"})}</option>`).join("");
+  if (ms.includes(keep)) sel.value = keep;
+}
+function filtered(ignoreChip){
+  const m = $("#month").value;
+  return D.leads.filter(l => (!m || ymdL(l.createdAt).startsWith(m)) && (ignoreChip || D.filter === "all" || l.status === D.filter))
+    .sort((a,b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
+}
+function renderLeads(){
+  monthOptions();
+  const base = filtered(true);
+  $("#chips").innerHTML = [["all","All"],["Closed","Closed"],["Not closed","Not closed"],["In progress","In progress"],["Not a good fit","Not a good fit"]]
+    .map(([k,t]) => `<button class="chip ${D.filter===k?"on":""}" data-f="${k}">${t} <span style="opacity:.7;font-weight:500">${k==="all"?base.length:base.filter(l=>l.status===k).length}</span></button>`).join("");
+  const rows = filtered(), shown = rows.slice(0, D.shownL);
+  const total = rows.reduce((a,l)=>a+l.earned,0);
+  $("#leads").innerHTML = shown.length ? shown.map(l => `<tr><td>${fmtD(l.createdAt)}</td><td>${esc(l.name)}</td><td>${esc(l.service)}</td><td><span class="pill ${STATUS_CLS[l.status]||""}">${esc(l.status)}</span></td>
+      <td class="r">${l.price != null ? money(l.price) : "—"}</td><td class="r"><b>${money(l.earned)}</b>${l.commission ? `<div style="color:var(--muted);font-size:11px">${money(l.fee)} + ${money(l.commission)}</div>` : ""}</td></tr>`).join("")
+      + `<tr class="tot"><td colspan="5">${rows.length} lead${rows.length===1?"":"s"}</td><td class="r">${money(total)}</td></tr>`
+    : `<tr><td colspan="6" class="empty">No leads here</td></tr>`;
+  $("#lcards").innerHTML = shown.length ? shown.map(l => `<div class="lcard"><span class="nm">${esc(l.name)}</span><span class="rt"><b>${money(l.earned)}</b></span>
+      <span class="s">${fmtD(l.createdAt)} · ${esc(l.service)}${l.price != null ? " · " + money(l.price) + " job" : ""}</span><span class="rt"><span class="pill ${STATUS_CLS[l.status]||""}">${esc(l.status)}</span></span></div>`).join("")
+      + `<div class="lcard"><b>${rows.length} leads</b><span class="rt"><b>${money(total)}</b></span></div>`
+    : `<div class="empty">No leads here</div>`;
+  $("#leadsMore").innerHTML = rows.length > shown.length ? `<button class="btn" id="moreL">Show more</button>` : "";
+}
+
+function csv(name, rows){
+  const text = rows.map(r => r.map(v => { const s = v == null ? "" : String(v); return /[",\n]/.test(s) ? `"${s.replace(/"/g,'""')}"` : s; }).join(",")).join("\r\n");
+  const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob(["﻿" + text], {type:"text/csv"})); a.download = name; document.body.appendChild(a); a.click(); a.remove();
+}
+$("#exportWeeks").onclick = () => csv("my-weekly-payouts.csv", [["Week start","Week end","Pay date","Leads","Lead pay","Jobs closed","Commission","Total","Status","Paid on"],
+  ...D.weeks.map(w => [w.weekStart, w.weekEnd, w.payDate, w.leadCount, w.leadFees, w.closedCount, w.commission, w.status==="paid"?w.paidTotal:w.total, w.status==="paid"?"Paid":w.status==="due"?"Not paid yet":"This week", w.paidAt ? ymdL(w.paidAt) : ""])]);
+$("#exportLeads").onclick = () => csv("my-leads.csv", [["Date","Name","Service","Status","Job price","Lead pay","Commission","You earn"],
+  ...filtered().map(l => [ymdL(l.createdAt), l.name, l.service, l.status, l.price ?? "", l.fee, l.commission, l.earned])]);
+document.addEventListener("click", e => {
+  const c = e.target.closest(".chip"); if (c) { D.filter = c.dataset.f; D.shownL = 50; renderLeads(); }
+  if (e.target.id === "moreW") { D.shownW = 9999; render(); }
+  if (e.target.id === "moreL") { D.shownL += 50; renderLeads(); }
+});
+$("#year").addEventListener("change", render);
+$("#month").addEventListener("change", () => { D.shownL = 50; renderLeads(); });
+load();
+setInterval(() => { if (document.visibilityState === "visible") load(); }, 120000);
+</script>
+</body>
+</html>

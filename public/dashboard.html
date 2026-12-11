@@ -3,171 +3,294 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Kidd's ProWash Leads</title>
+<title>Kidd's ProWash · CEO Dashboard</title>
 <style>
 :root{
-  --bg:#f4f7fb; --card:#fff; --ink:#0f172a; --muted:#64748b; --line:#e2e8f0; --soft:#f1f5f9;
-  --brand:#0b6bcb; --brand-ink:#fff;
+  --bg:#f4f7fb; --card:#fff; --ink:#0f172a; --ink2:#334155; --muted:#64748b; --line:#e2e8f0; --soft:#f1f5f9;
+  --brand:#0b6bcb; --brand-soft:#e7f0fb;
+  --good:#16a34a; --good-soft:#e8f7ee; --bad:#dc2626; --bad-soft:#fdecec; --warn:#d97706; --warn-soft:#fef3e2;
   --s-new:#0b6bcb; --s-contacted:#7c3aed; --s-quoted:#d97706; --s-won:#16a34a; --s-lost:#dc2626; --s-bad_fit:#94a3b8;
+  --c-rev:#0b6bcb; --c-cost:#f59e0b; --c-net:#16a34a; --c-leads:#9ec5ee;
 }
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;-webkit-font-smoothing:antialiased}
 button,input,select,textarea{font:inherit;color:inherit}
-.top{position:sticky;top:0;z-index:5;background:rgba(244,247,251,.92);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
-.top-in{max-width:1180px;margin:0 auto;padding:12px 16px;display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap}
-.brand{display:flex;gap:10px;align-items:center}
-.logo{width:36px;height:36px;border-radius:9px;background:var(--brand);color:#fff;display:grid;place-items:center;font-weight:800;font-size:13px;letter-spacing:.5px}
-.brand h1{font-size:17px;margin:0;line-height:1.1}
-.brand .sub{color:var(--muted);font-size:12px}
-.controls{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
-.seg{display:flex;background:#e8eef6;border-radius:9px;padding:3px}
-.seg button{border:0;background:none;padding:6px 10px;border-radius:7px;cursor:pointer;color:var(--muted);font-weight:600;font-size:13px}
-.seg button.on{background:#fff;color:var(--ink);box-shadow:0 1px 2px rgba(15,23,42,.1)}
-.btn{border:1px solid var(--line);background:#fff;border-radius:9px;padding:8px 12px;cursor:pointer;font-weight:600}
-.btn.primary{background:var(--brand);border-color:var(--brand);color:var(--brand-ink)}
-.btn.danger{color:#b42318;border-color:#fecdca;background:#fff}
-.link{color:var(--muted);font-size:13px;text-decoration:none}
-main{max-width:1180px;margin:0 auto;padding:16px;display:grid;gap:16px}
-.card{background:var(--card);border-radius:14px;padding:16px;box-shadow:0 1px 2px rgba(15,23,42,.06);border:1px solid #e9eef5;min-width:0}
-.card h2{font-size:14px;margin:0 0 12px;font-weight:700}
-.card h2 small{color:var(--muted);font-weight:500;margin-left:6px}
-.kpis{display:grid;grid-template-columns:repeat(6,1fr);gap:12px}
-.kpi{background:#fff;border-radius:14px;padding:14px;border:1px solid #e9eef5;box-shadow:0 1px 2px rgba(15,23,42,.06);min-width:0}
-.kpi .label{color:var(--muted);font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:.04em}
-.kpi .val{font-size:26px;font-weight:750;margin:4px 0 2px;font-variant-numeric:tabular-nums;white-space:nowrap}
-.kpi .hint{color:var(--muted);font-size:12px}
-.kpi.good .val{color:var(--s-won)}
-.grid2{display:grid;grid-template-columns:3fr 2fr;gap:16px}
-.legend{display:flex;gap:14px;color:var(--muted);font-size:12px;margin-top:8px}
+a{color:var(--brand)}
+.hide{display:none!important}
+
+/* header */
+.top{position:sticky;top:0;z-index:20;background:rgba(244,247,251,.94);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
+.top-in{max-width:1240px;margin:0 auto;padding:10px 16px;display:flex;gap:14px;align-items:center;flex-wrap:wrap}
+.brand{display:flex;gap:10px;align-items:center;margin-right:auto}
+.logo{width:34px;height:34px;border-radius:9px;background:var(--brand);color:#fff;display:grid;place-items:center;font-weight:800;font-size:12px;letter-spacing:.5px}
+.brand b{display:block;font-size:15px;line-height:1.1}.brand span{color:var(--muted);font-size:12px}
+.tabs{display:flex;gap:2px;background:#e8eef6;border-radius:10px;padding:3px}
+.tabs a{padding:7px 14px;border-radius:8px;text-decoration:none;color:var(--muted);font-weight:650;font-size:14px}
+.tabs a.on{background:#fff;color:var(--ink);box-shadow:0 1px 2px rgba(15,23,42,.1)}
+.acts{display:flex;gap:8px;align-items:center}
+.btn{border:1px solid var(--line);background:#fff;border-radius:9px;padding:8px 12px;cursor:pointer;font-weight:600;white-space:nowrap;text-decoration:none;color:var(--ink);display:inline-flex;align-items:center;gap:6px}
+.btn:hover{border-color:#cbd5e1}
+.btn.primary{background:var(--brand);border-color:var(--brand);color:#fff}
+.btn.good{background:var(--good);border-color:var(--good);color:#fff}
+.btn.sm{padding:5px 10px;font-size:13px}
+.btn.danger{color:#b42318;border-color:#fecdca}
+.btn:disabled{opacity:.5;cursor:default}
+.ghost{color:var(--muted);font-size:13px;text-decoration:none}
+
+main{max-width:1240px;margin:0 auto;padding:16px;display:grid;gap:16px}
+.card{background:var(--card);border-radius:14px;padding:16px;box-shadow:0 1px 2px rgba(15,23,42,.05);border:1px solid #e9eef5;min-width:0}
+.card h2{font-size:14px;margin:0 0 12px;font-weight:700;display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}
+.card h2 small{color:var(--muted);font-weight:500;font-size:12px}
+.row{display:grid;gap:16px}
+.g2{grid-template-columns:3fr 2fr}.g2e{grid-template-columns:1fr 1fr}.g3{grid-template-columns:repeat(3,1fr)}
+.banner{display:block;background:#fff7ed;border:1px solid #fed7aa;color:#9a3412;padding:12px 14px;border-radius:12px;text-decoration:none;font-weight:600}
+
+/* period bar */
+.pbar{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.pbar h1{font-size:20px;margin:0 auto 0 0}
+.pbar select,.pbar input,.fbar select,.fbar input{padding:8px 10px;border:1px solid var(--line);border-radius:9px;background:#fff}
+.cmp{color:var(--muted);font-size:12px}
+
+/* KPIs */
+.kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}
+.kpi{background:#fff;border-radius:14px;padding:14px 16px;border:1px solid #e9eef5;box-shadow:0 1px 2px rgba(15,23,42,.05);min-width:0}
+.kpi .l{color:var(--muted);font-size:12px;font-weight:650;text-transform:uppercase;letter-spacing:.04em}
+.kpi .v{font-size:27px;font-weight:750;margin:4px 0 2px;font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.kpi .h{color:var(--muted);font-size:12px;display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.kpi.hero{background:linear-gradient(135deg,#0b6bcb,#0a58a8);border-color:#0a58a8;color:#fff}
+.kpi.hero .l,.kpi.hero .h{color:rgba(255,255,255,.8)}
+.kpi.net .v{color:var(--good)}
+.delta{font-weight:700;font-size:12px;padding:1px 6px;border-radius:6px}
+.delta.up{color:#166534;background:var(--good-soft)}.delta.down{color:#991b1b;background:var(--bad-soft)}.delta.flat{color:var(--muted);background:var(--soft)}
+.kpi.hero .delta{background:rgba(255,255,255,.18);color:#fff}
+.minis{display:grid;grid-template-columns:repeat(6,1fr);gap:0;background:#fff;border:1px solid #e9eef5;border-radius:14px;overflow:hidden}
+.mini{padding:12px 14px;border-left:1px solid var(--soft)}.mini:first-child{border-left:0}
+.mini .l{color:var(--muted);font-size:12px}.mini .v{font-size:17px;font-weight:700;font-variant-numeric:tabular-nums;margin-top:2px}
+
+/* charts & lists */
+.legend{display:flex;gap:14px;color:var(--muted);font-size:12px;margin-top:6px;flex-wrap:wrap}
 .dot{display:inline-block;width:9px;height:9px;border-radius:3px;margin-right:6px;vertical-align:-1px}
 svg text{font-size:11px;fill:var(--muted)}
-.stack{display:flex;height:14px;border-radius:7px;overflow:hidden;background:var(--soft);margin-bottom:14px}
-.rows .row{display:grid;grid-template-columns:1fr auto 48px;gap:10px;padding:7px 0;border-top:1px solid var(--soft);align-items:center}
-.rows .row:first-child{border-top:0}
-.rows .n{font-variant-numeric:tabular-nums;font-weight:650}
-.rows .pct{color:var(--muted);text-align:right;font-variant-numeric:tabular-nums}
-.bars .b{margin:8px 0}
-.bars .b-top{display:flex;justify-content:space-between;font-size:13px;margin-bottom:4px}
-.bars .track{height:8px;background:var(--soft);border-radius:4px;overflow:hidden}
-.bars .fill{height:100%;background:var(--s-lost);border-radius:4px}
+.stack{display:flex;height:14px;border-radius:7px;overflow:hidden;background:var(--soft);margin-bottom:12px}
+.rows .r{display:grid;grid-template-columns:1fr auto 48px;gap:10px;padding:7px 0;border-top:1px solid var(--soft);align-items:center}
+.rows .r:first-child{border-top:0}
+.n{font-variant-numeric:tabular-nums;font-weight:650}
+.pct{color:var(--muted);text-align:right;font-variant-numeric:tabular-nums}
+.funnel .f{margin:10px 0}.funnel .ft{display:flex;justify-content:space-between;font-size:13px;margin-bottom:4px}
+.track{height:10px;background:var(--soft);border-radius:5px;overflow:hidden}.fill{height:100%;border-radius:5px}
+.bars .b{margin:9px 0}.bars .bt{display:flex;justify-content:space-between;font-size:13px;margin-bottom:4px}
 table{width:100%;border-collapse:collapse}
-th{text-align:left;color:var(--muted);font-size:12px;font-weight:600;padding:6px 8px;border-bottom:1px solid var(--line)}
-td{padding:8px;border-bottom:1px solid var(--soft);font-variant-numeric:tabular-nums}
+th{text-align:left;color:var(--muted);font-size:12px;font-weight:650;padding:7px 8px;border-bottom:1px solid var(--line);white-space:nowrap}
+td{padding:9px 8px;border-bottom:1px solid var(--soft);font-variant-numeric:tabular-nums;vertical-align:middle}
 th.r,td.r{text-align:right}
+tr.tot td{font-weight:750;border-top:2px solid var(--line);border-bottom:0}
+.tscroll{overflow-x:auto;-webkit-overflow-scrolling:touch}
 .empty{color:var(--muted);padding:18px 0;text-align:center}
-.pill{display:inline-flex;align-items:center;gap:6px;padding:3px 9px;border-radius:999px;font-size:12px;font-weight:650;white-space:nowrap}
+.pill{display:inline-flex;align-items:center;padding:3px 9px;border-radius:999px;font-size:12px;font-weight:650;white-space:nowrap}
 .att{display:grid;gap:8px}
 .att-item{display:flex;justify-content:space-between;gap:12px;align-items:center;padding:10px 12px;border-radius:10px;background:#fffbeb;border:1px solid #fde68a;cursor:pointer;text-align:left;width:100%}
 .att-item .why{color:#92400e;font-size:12px}
-.listhead{display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap;margin-bottom:10px}
-.listhead h2{margin:0}
-.search{padding:8px 11px;border:1px solid var(--line);border-radius:9px;min-width:0;width:240px;background:#fff}
-.chips{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}
-.chip{border:1px solid var(--line);background:#fff;border-radius:999px;padding:5px 11px;cursor:pointer;font-size:13px;font-weight:600;color:var(--muted)}
+.roi{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}
+.roi>div{background:var(--soft);border-radius:10px;padding:10px 12px}.roi .l{color:var(--muted);font-size:12px}.roi .v{font-size:18px;font-weight:750;font-variant-numeric:tabular-nums}
+.roi>.big{grid-column:1/-1;background:var(--good-soft)}.roi .big .v{color:#166534;font-size:22px}
+
+/* leads view */
+.fbar{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.fbar .search{flex:1 1 220px;min-width:0}
+.chips{display:flex;gap:6px;flex-wrap:wrap}
+.chip{border:1px solid var(--line);background:#fff;border-radius:999px;padding:6px 12px;cursor:pointer;font-size:13px;font-weight:650;color:var(--muted)}
 .chip.on{background:var(--ink);border-color:var(--ink);color:#fff}
-.lead{display:grid;grid-template-columns:minmax(150px,1.3fr) 1.6fr 140px 120px 90px;gap:12px;align-items:center;padding:11px 8px;border-top:1px solid var(--soft);cursor:pointer;border-radius:8px;background:none;border-left:0;border-right:0;border-bottom:0;width:100%;text-align:left}
-.lead:hover{background:#f8fafc}
-.lead .nm{font-weight:650}
-.lead .sm{color:var(--muted);font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.lead .amt{text-align:right;font-weight:650;font-variant-numeric:tabular-nums}
-dialog{border:0;border-radius:16px;padding:0;width:min(560px,calc(100vw - 24px));max-height:calc(100vh - 24px);box-shadow:0 20px 50px rgba(15,23,42,.25)}
+.chip .c{opacity:.7;margin-left:4px;font-weight:500}
+.sumline{display:flex;gap:18px;flex-wrap:wrap;color:var(--muted);font-size:13px}
+.sumline b{color:var(--ink);font-variant-numeric:tabular-nums}
+.lt tr.lead{cursor:pointer}.lt tr.lead:hover td{background:#f8fafc}
+.lt .nm{font-weight:650}.lt .sub{color:var(--muted);font-size:12px}
+.lcards{display:none}
+.lcard{display:grid;grid-template-columns:1fr auto;gap:2px 10px;padding:12px 4px;border-top:1px solid var(--soft);cursor:pointer;background:none;border-left:0;border-right:0;border-bottom:0;width:100%;text-align:left}
+.lcard .nm{font-weight:650}.lcard .sub{color:var(--muted);font-size:12px}.lcard .rt{text-align:right}
+
+/* payouts */
+.due{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px;border-radius:12px;background:var(--warn-soft);border:1px solid #fde68a;margin-top:8px}
+.due b{font-size:16px}
+.note{font-size:12px;color:#92400e}
+.form-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}
+label.f{display:grid;gap:4px;font-size:12px;font-weight:650;color:var(--muted)}
+label.f input{padding:9px 11px;border:1px solid #cbd5e1;border-radius:9px;background:#fff;font-size:15px;color:var(--ink);font-weight:400;width:100%}
+.msg{font-size:13px;margin-top:8px}.msg.ok{color:#166534}.msg.err{color:#b42318}
+
+/* editor */
+dialog{border:0;border-radius:16px;padding:0;width:min(580px,calc(100vw - 24px));max-height:calc(100vh - 24px);box-shadow:0 20px 50px rgba(15,23,42,.25)}
 dialog::backdrop{background:rgba(15,23,42,.45)}
 .ed{padding:18px;display:grid;gap:12px}
-.ed h3{margin:0;font-size:17px}
-.ed .meta{color:var(--muted);font-size:12px}
+.ed h3{margin:0;font-size:17px}.ed .meta{color:var(--muted);font-size:12px}
 .ed label{display:grid;gap:4px;font-size:12px;font-weight:650;color:var(--muted)}
 .ed input,.ed select,.ed textarea{padding:9px 11px;border:1px solid #cbd5e1;border-radius:9px;background:#fff;font-size:15px;color:var(--ink);font-weight:400;width:100%}
-.ed textarea{min-height:70px;resize:vertical}
+.ed textarea{min-height:64px;resize:vertical}
 .two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .stages{display:flex;flex-wrap:wrap;gap:6px}
 .stages button{border:1px solid var(--line);background:#fff;border-radius:999px;padding:6px 11px;cursor:pointer;font-size:13px;font-weight:650;color:var(--muted)}
 .quick{display:flex;gap:8px;flex-wrap:wrap}
-.quick a{font-size:13px;color:var(--brand);text-decoration:none;font-weight:600;padding:5px 10px;border-radius:8px;background:#eef5fd}
+.quick a{font-size:13px;color:var(--brand);text-decoration:none;font-weight:600;padding:5px 10px;border-radius:8px;background:var(--brand-soft)}
 .textinfo{font-size:12px;padding:8px 10px;border-radius:8px;background:var(--soft)}
-.actions{display:flex;justify-content:space-between;gap:8px;padding-top:4px}
-.err{color:#b42318;font-size:13px}
-.chk{display:flex!important;grid-template-columns:none!important;align-items:center;gap:8px;color:var(--ink)!important;font-weight:500!important;font-size:14px!important}
+.earn{font-size:13px;padding:8px 10px;border-radius:8px;background:var(--warn-soft);color:#92400e}
+.chk{display:flex!important;align-items:center;gap:8px;color:var(--ink)!important;font-weight:500!important;font-size:14px!important}
 .chk input{width:auto}
-.hide{display:none!important}
-@media (max-width:1000px){.kpis{grid-template-columns:repeat(3,1fr)}.grid2{grid-template-columns:1fr}}
-@media (max-width:640px){
+.edacts{display:flex;justify-content:space-between;gap:8px;padding-top:4px}
+.err{color:#b42318;font-size:13px}
+
+@media (max-width:1100px){.kpis{grid-template-columns:repeat(2,1fr)}.minis{grid-template-columns:repeat(3,1fr)}.mini:nth-child(4){border-left:0}.mini:nth-child(n+4){border-top:1px solid var(--soft)}.g2,.g2e,.g3{grid-template-columns:1fr}}
+@media (max-width:720px){
   .top{position:static}
-  .kpis{grid-template-columns:repeat(2,1fr);gap:10px}
-  .kpi .val{font-size:22px}
-  .seg button{padding:6px 8px}
-  .search{width:100%}
-  .lead{grid-template-columns:1fr auto;grid-template-areas:"nm st" "req amt";row-gap:4px}
-  .lead .c-nm{grid-area:nm}.lead .c-req{grid-area:req;min-width:0}.lead .c-st{grid-area:st;justify-self:end}.lead .c-amt{grid-area:amt}
-  .lead .c-svc{display:none}
-  .two{grid-template-columns:1fr}
+  .tabs{order:3;width:100%}.tabs a{flex:1;text-align:center;padding:8px 6px}
+  .acts{gap:10px}
+  .pbar h1{width:100%}
+  .kpi .v{font-size:22px}
+  .minis{grid-template-columns:repeat(2,1fr)}.mini:nth-child(odd){border-left:0}.mini:nth-child(n+3){border-top:1px solid var(--soft)}
+  .lt{display:none}.lcards{display:block}
+  .form-grid,.two{grid-template-columns:1fr}
+  .hide-sm{display:none}
 }
+#editor .hide,.chk.hide{display:none!important}
 </style>
 </head>
 <body>
 <header class="top"><div class="top-in">
-  <div class="brand"><div class="logo">KPW</div><div><h1>Leads</h1><span class="sub">Kidd's ProWash</span></div></div>
-  <div class="controls">
-    <div class="seg" id="range">
-      <button data-r="today">Today</button><button data-r="7">7 days</button><button data-r="30" class="on">30 days</button><button data-r="90">90 days</button><button data-r="all">All</button>
-    </div>
+  <div class="brand"><div class="logo">KPW</div><div><b>Kidd's ProWash</b><span>CEO dashboard</span></div></div>
+  <nav class="tabs" id="tabs"><a href="#overview" data-v="overview">Overview</a><a href="#leads" data-v="leads">Leads</a><a href="#payouts" data-v="payouts">Payouts</a></nav>
+  <div class="acts">
     <button class="btn primary" id="addBtn">+ Add lead</button>
-    <a class="link" href="/setup">Settings</a>
-    <a class="link" href="/logout">Sign out</a>
+    <a class="ghost" href="/setup">Settings</a>
+    <a class="ghost" href="/logout">Sign out</a>
   </div>
 </div></header>
 
 <main>
-  <a href="/setup" id="setupBanner" class="hide" style="display:block;background:#fff7ed;border:1px solid #fed7aa;color:#9a3412;padding:12px 14px;border-radius:12px;text-decoration:none;font-weight:600">Quo isn't connected yet, so new leads won't be texted. Tap here to finish setup →</a>
-  <section class="kpis" id="kpis"></section>
+  <a href="/setup" id="setupBanner" class="banner hide">Quo isn't connected yet, so new leads won't be texted. Tap here to finish setup →</a>
 
-  <section class="grid2">
-    <div class="card"><h2 id="dailyTitle">Leads per day</h2><div id="daily"></div>
-      <div class="legend"><span><span class="dot" style="background:var(--s-won)"></span>Won</span><span><span class="dot" style="background:#9ec5ee"></span>Other leads</span></div>
+  <!-- ================= OVERVIEW ================= -->
+  <section id="view-overview" class="row">
+    <div class="pbar">
+      <h1>Overview</h1>
+      <select id="period" aria-label="Period">
+        <option value="this_week">This week</option><option value="last_week">Last week</option>
+        <option value="this_month" selected>This month</option><option value="last_month">Last month</option>
+        <option value="last_30">Last 30 days</option><option value="last_90">Last 90 days</option>
+        <option value="this_year">This year</option><option value="last_year">Last year</option>
+        <option value="all">All time</option><option value="custom">Custom…</option>
+      </select>
+      <span id="customWrap" class="hide"><input type="date" id="cFrom" aria-label="From"> – <input type="date" id="cTo" aria-label="To"></span>
     </div>
-    <div class="card"><h2>Where leads end up</h2><div id="outcomes"></div></div>
+    <div class="cmp" id="cmpLabel" style="margin-top:-8px"></div>
+
+    <div class="kpis" id="kpis"></div>
+    <div class="minis" id="minis"></div>
+
+    <div class="row g2">
+      <div class="card"><h2>Revenue and what we keep <small id="trendGrain"></small></h2><div id="chartMoney"></div>
+        <div class="legend"><span><span class="dot" style="background:var(--c-net)"></span>Kept after lead guy</span><span><span class="dot" style="background:var(--c-cost)"></span>Paid to lead guy</span></div></div>
+      <div class="card"><h2>Lead guy return <small>his leads only</small></h2><div id="roi"></div></div>
+    </div>
+
+    <div class="row g2">
+      <div class="card"><h2>Leads in vs. jobs closed</h2><div id="chartLeads"></div>
+        <div class="legend"><span><span class="dot" style="background:var(--c-leads)"></span>Leads received</span><span><span class="dot" style="background:var(--s-won)"></span>Jobs closed</span></div></div>
+      <div class="card"><h2>Funnel <small>leads received this period</small></h2><div id="funnel"></div></div>
+    </div>
+
+    <div class="row g2e">
+      <div class="card"><h2>Where leads end up</h2><div id="outcomes"></div></div>
+      <div class="card"><h2>Why we lose jobs</h2><div id="lost"></div></div>
+    </div>
+
+    <div class="card"><h2>By service <small>leads received this period</small></h2><div class="tscroll" id="services"></div></div>
+
+    <div class="card" id="attCard"><h2>Needs follow-up <small id="attCount"></small></h2><div class="att" id="attention"></div></div>
   </section>
 
-  <section class="grid2">
-    <div class="card"><h2>By service</h2><div id="services"></div></div>
-    <div class="card"><h2>Why we lose jobs</h2><div id="lost"></div></div>
+  <!-- ================= LEADS ================= -->
+  <section id="view-leads" class="row hide">
+    <div class="pbar"><h1>All leads</h1><button class="btn" id="exportLeads">⬇ Export CSV</button></div>
+    <div class="card" style="display:grid;gap:12px">
+      <div class="chips" id="lChips"></div>
+      <div class="fbar">
+        <input class="search" id="lSearch" type="search" placeholder="Search name, phone, address, notes">
+        <select id="lService" aria-label="Service"><option value="">All services</option></select>
+        <select id="lSource" aria-label="Source"><option value="">All sources</option><option value="guy">From lead guy</option><option value="other">Other sources</option></select>
+        <select id="lDateBy" aria-label="Date type"><option value="created">Received</option><option value="closed">Closed</option></select>
+        <select id="lPeriod" aria-label="Date range">
+          <option value="all">Any date</option><option value="this_week">This week</option><option value="last_week">Last week</option>
+          <option value="this_month">This month</option><option value="last_month">Last month</option><option value="last_30">Last 30 days</option>
+          <option value="last_90">Last 90 days</option><option value="this_year">This year</option><option value="last_year">Last year</option><option value="custom">Custom…</option>
+        </select>
+        <span id="lCustom" class="hide"><input type="date" id="lFrom" aria-label="From"> – <input type="date" id="lTo" aria-label="To"></span>
+        <select id="lSort" aria-label="Sort">
+          <option value="new">Newest first</option><option value="old">Oldest first</option><option value="price">Job price ↓</option>
+          <option value="quote">Estimate ↓</option><option value="closed">Recently closed</option><option value="name">Name A–Z</option>
+        </select>
+      </div>
+      <div class="sumline" id="lSum"></div>
+    </div>
+    <div class="card">
+      <div class="tscroll"><table class="lt"><thead><tr><th>Received</th><th>Name</th><th>Service</th><th>Status</th><th class="r">Estimate</th><th class="r">Job price</th><th>Closed</th><th class="r">Lead guy</th></tr></thead><tbody id="lBody"></tbody></table></div>
+      <div class="lcards" id="lCards"></div>
+      <div id="lMore" style="text-align:center;padding-top:12px"></div>
+    </div>
   </section>
 
-  <section class="card" id="attCard"><h2>Needs follow-up <small id="attCount"></small></h2><div class="att" id="attention"></div></section>
-
-  <section class="card">
-    <div class="listhead"><h2>Leads <small id="listCount"></small></h2><input class="search" id="search" type="search" placeholder="Search name, phone, address"></div>
-    <div class="chips" id="chips"></div>
-    <div id="list"></div>
+  <!-- ================= PAYOUTS ================= -->
+  <section id="view-payouts" class="row hide">
+    <div class="pbar"><h1>Lead guy payouts</h1><button class="btn" id="exportWeeks">⬇ Export CSV</button></div>
+    <div class="kpis" id="pKpis"></div>
+    <div class="card" id="dueCard"><h2>Ready to pay</h2><div id="dueList"></div></div>
+    <div class="card"><h2>Week by week <small>Sun–Sat, paid the Sunday after</small></h2><div class="tscroll" id="weeks"></div><div id="weeksMore" style="text-align:center;padding-top:10px"></div></div>
+    <div class="card"><h2>By month <select id="year" aria-label="Year" style="margin-left:auto;padding:5px 8px;border:1px solid var(--line);border-radius:8px;font-size:13px"></select></h2><div class="tscroll" id="months"></div></div>
+    <div class="card">
+      <h2>Lead guy settings</h2>
+      <form id="payForm" class="form-grid">
+        <label class="f">His name<input name="partnerName" maxlength="60"></label>
+        <label class="f">Pay per lead ($)<input name="leadFee" inputmode="decimal"></label>
+        <label class="f">Commission on closed jobs (%)<input name="rate" inputmode="decimal"></label>
+        <label class="f"><span id="pwLabel">His login password</span><input name="partnerPassword" type="password" autocomplete="new-password" placeholder="At least 6 characters"></label>
+        <div style="grid-column:1/-1;display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+          <button class="btn primary" type="submit">Save</button>
+          <a class="btn" href="/partner" target="_blank" rel="noopener">See his page</a>
+          <span class="cmp" id="loginInfo"></span>
+        </div>
+        <div class="msg" id="payMsg" style="grid-column:1/-1"></div>
+      </form>
+    </div>
   </section>
 </main>
 
+<!-- ================= LEAD EDITOR ================= -->
 <dialog id="editor"><form class="ed" id="edForm" method="dialog">
   <div><h3 id="edTitle">Lead</h3><div class="meta" id="edMeta"></div></div>
   <div class="quick" id="edQuick"></div>
   <div class="textinfo hide" id="edText"></div>
-  <div class="two">
-    <label>Name<input name="name" required></label>
-    <label>Phone<input name="phone" type="tel"></label>
-  </div>
+  <div class="two"><label>Name<input name="name" required></label><label>Phone<input name="phone" type="tel"></label></div>
   <label>Address<input name="address"></label>
   <label>What they want<textarea name="request"></textarea></label>
-  <label>Service<select name="service" id="edService"></select></label>
+  <div class="two"><label>Service<select name="service" id="edService"></select></label>
+    <label class="chk" style="align-self:end;padding-bottom:8px"><input type="checkbox" name="fromLeadGuy"> Came from the lead guy</label></div>
   <div><div class="meta" style="margin-bottom:6px;font-weight:650">Status</div><div class="stages" id="edStages"></div></div>
   <div class="two">
     <label>Estimate ($)<input name="quote" inputmode="decimal" placeholder="0"></label>
     <label id="wonWrap">Job price ($)<input name="wonAmount" inputmode="decimal" placeholder="0"></label>
   </div>
+  <label id="closedWrap">Closed on<input name="closedAt" type="date"></label>
   <label id="lostWrap">Why we lost it<select name="lostReason" id="edLost"></select></label>
+  <div class="earn hide" id="edEarn"></div>
   <label>Notes<textarea name="notes" placeholder="Anything worth remembering"></textarea></label>
-  <label class="chk hide" id="sendWrap"><input type="checkbox" name="sendText" checked> Text them the intro message now</label>
+  <label class="chk hide" id="sendWrap"><input type="checkbox" name="sendText"> Text them the intro message now</label>
   <div class="err" id="edErr"></div>
-  <div class="actions">
+  <div class="edacts">
     <button type="button" class="btn danger" id="edDelete">Delete</button>
     <div style="display:flex;gap:8px"><button type="button" class="btn" id="edCancel">Cancel</button><button type="submit" class="btn primary" id="edSave">Save</button></div>
   </div>
 </form></dialog>
 
 <script>
+// ---------- basics ----------
 const STAGE = {
   new:{label:"New",color:"var(--s-new)",bg:"#e7f0fb"},
   contacted:{label:"Contacted",color:"var(--s-contacted)",bg:"#f1ebfe"},
@@ -176,144 +299,262 @@ const STAGE = {
   lost:{label:"Lost",color:"var(--s-lost)",bg:"#fdecec"},
   bad_fit:{label:"Not a good fit",color:"#64748b",bg:"#f1f5f9"},
 };
-const state = { leads:[], stages:[], services:[], lostReasons:[], range:"30", filter:"all", q:"", editing:null, draftStage:"new", shown:25 };
-try { const r = localStorage.getItem("kpw_range"); if (r) state.range = r; } catch {}
-
+const OPEN = ["new","contacted","quoted"];
+const S = { leads:[], stages:[], services:[], lostReasons:[], weeks:[], pay:{leadFee:5,rate:12}, view:"overview",
+  lFilter:"all", lShown:50, weeksShown:12, editing:null, draftStage:"new" };
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-const money = (n) => (n || n === 0) ? n.toLocaleString("en-US",{style:"currency",currency:"USD",maximumFractionDigits:0}) : "—";
+const money = (n, cents) => (n || n === 0) ? Number(n).toLocaleString("en-US",{style:"currency",currency:"USD",minimumFractionDigits:cents?2:0,maximumFractionDigits:cents?2:0}) : "—";
+const money2 = (n) => money(n, Math.round(n*100) % 100 !== 0);
 const pct = (a,b) => b ? Math.round(a / b * 100) + "%" : "—";
 const DAY = 864e5, HOUR = 36e5;
-function startOfDay(d){ const x = new Date(d); x.setHours(0,0,0,0); return x; }
-function rangeStart(){
-  if (state.range === "all") return 0;
-  if (state.range === "today") return startOfDay(new Date()).getTime();
-  return startOfDay(Date.now() - (Number(state.range) - 1) * DAY).getTime();
-}
+const r2 = (n) => Math.round(n * 100) / 100;
+const sod = (d) => { const x = new Date(d); x.setHours(0,0,0,0); return x; };
+const addD = (d, n) => { const x = new Date(d); x.setDate(x.getDate() + n); return x; };
+const wkStart = (d) => { const x = sod(d); x.setDate(x.getDate() - x.getDay()); return x; };
+const ymdL = (d) => { const x = new Date(d); return `${x.getFullYear()}-${String(x.getMonth()+1).padStart(2,"0")}-${String(x.getDate()).padStart(2,"0")}`; };
+const fromYmd = (s) => { const [y,m,d] = String(s).split("-").map(Number); return new Date(y, m-1, d); };
+const fmtD = (d, opt={month:"short",day:"numeric"}) => d ? new Date(d).toLocaleDateString("en-US", opt) : "—";
+const fmtDY = (d) => fmtD(d,{month:"short",day:"numeric",year:"numeric"});
+const fmtPhone = (p) => { const d = String(p||"").replace(/\D/g,"").slice(-10); return d.length===10 ? `(${d.slice(0,3)}) ${d.slice(3,6)}-${d.slice(6)}` : (p||""); };
+const pill = (s) => `<span class="pill" style="color:${STAGE[s].color};background:${STAGE[s].bg}">${STAGE[s].label}</span>`;
 function ago(iso){
   const m = Math.round((Date.now() - Date.parse(iso)) / 6e4);
   if (m < 1) return "just now"; if (m < 60) return m + "m ago";
   const h = Math.round(m / 60); if (h < 24) return h + "h ago";
   const d = Math.round(h / 24); if (d < 30) return d + "d ago";
-  return new Date(iso).toLocaleDateString("en-US",{month:"short",day:"numeric"});
+  return fmtD(iso);
 }
-const fmtPhone = (p) => { const d = String(p||"").replace(/\D/g,"").slice(-10); return d.length===10 ? `(${d.slice(0,3)}) ${d.slice(3,6)}-${d.slice(6)}` : (p||""); };
-const pill = (s) => `<span class="pill" style="color:${STAGE[s].color};background:${STAGE[s].bg}">${STAGE[s].label}</span>`;
+const earning = (l) => {
+  if (!l.fromLeadGuy) return { fee:0, commission:0, total:0 };
+  const fee = S.pay.leadFee, commission = l.stage === "won" && l.wonAmount ? r2(l.wonAmount * S.pay.rate / 100) : 0;
+  return { fee, commission, total: r2(fee + commission) };
+};
+const pref = (k, v) => { try { if (v === undefined) return localStorage.getItem("kpw_" + k); localStorage.setItem("kpw_" + k, v); } catch { return null; } };
 
+// ---------- periods ----------
+function periodRange(key, from, to){
+  const now = new Date(), today = sod(now), tomorrow = addD(today, 1);
+  const mStart = new Date(now.getFullYear(), now.getMonth(), 1);
+  switch (key) {
+    case "this_week": return { start: wkStart(now), end: tomorrow, label: "This week", unit: "week" };
+    case "last_week": { const s = addD(wkStart(now), -7); return { start: s, end: addD(s, 7), label: "Last week", unit: "week" }; }
+    case "this_month": return { start: mStart, end: tomorrow, label: "This month", unit: "month" };
+    case "last_month": { const s = new Date(now.getFullYear(), now.getMonth()-1, 1); return { start: s, end: mStart, label: "Last month", unit: "month" }; }
+    case "last_30": return { start: addD(today, -29), end: tomorrow, label: "Last 30 days", unit: "len" };
+    case "last_90": return { start: addD(today, -89), end: tomorrow, label: "Last 90 days", unit: "len" };
+    case "this_year": return { start: new Date(now.getFullYear(), 0, 1), end: tomorrow, label: "This year", unit: "year" };
+    case "last_year": return { start: new Date(now.getFullYear()-1, 0, 1), end: new Date(now.getFullYear(), 0, 1), label: "Last year", unit: "year" };
+    case "custom": {
+      const s = from ? fromYmd(from) : addD(today, -29), e = to ? addD(fromYmd(to), 1) : tomorrow;
+      return { start: s, end: e > s ? e : addD(s, 1), label: `${fmtD(s)} – ${fmtD(addD(e,-1))}`, unit: "len" };
+    }
+    default: {
+      const first = S.leads.length ? sod(Math.min(...S.leads.map(l => Date.parse(l.createdAt)))) : today;
+      return { start: first, end: tomorrow, label: "All time", unit: null };
+    }
+  }
+}
+function prevRange(p){
+  const shift = (d, u, n) => { const x = new Date(d); if (u === "week") x.setDate(x.getDate() - 7*n); else if (u === "month") x.setMonth(x.getMonth() - n); else if (u === "year") x.setFullYear(x.getFullYear() - n); return x; };
+  if (!p.unit) return null;
+  if (p.unit === "len") { const len = p.end - p.start; return { start: new Date(p.start - len), end: new Date(p.start) }; }
+  return { start: shift(p.start, p.unit, 1), end: shift(p.end, p.unit, 1) };
+}
+const inR = (iso, r) => { if (!iso) return false; const t = Date.parse(iso); return t >= r.start && t < r.end; };
+
+// ---------- data ----------
 async function load(){
-  const r = await fetch("/api/leads");
+  const r = await fetch("/api/leads", { cache: "no-store" });
   if (r.status === 401) { location.href = "/login"; return; }
-  Object.assign(state, await r.json());
+  if (r.status === 403) { location.href = "/partner"; return; }
+  Object.assign(S, await r.json());
   render();
 }
 
-function inRange(){ const s = rangeStart(); return state.leads.filter(l => Date.parse(l.createdAt) >= s); }
+function metrics(r){
+  const received = S.leads.filter(l => inR(l.createdAt, r));
+  const closed = S.leads.filter(l => l.stage === "won" && inR(l.closedAt, r));
+  const priced = closed.filter(l => l.wonAmount != null);
+  const revenue = r2(priced.reduce((a,l) => a + l.wonAmount, 0));
+  const guyLeads = received.filter(l => l.fromLeadGuy);
+  const guyClosed = closed.filter(l => l.fromLeadGuy);
+  const guyRevenue = r2(guyClosed.reduce((a,l) => a + (l.wonAmount||0), 0));
+  const fees = r2(guyLeads.length * S.pay.leadFee);
+  const commission = r2(guyRevenue * S.pay.rate / 100);
+  const guyCost = r2(fees + commission);
+  const net = r2(revenue - guyCost);
+  const rWon = received.filter(l => l.stage === "won").length, rLost = received.filter(l => l.stage === "lost").length;
+  const days = closed.map(l => (Date.parse(l.closedAt) - Date.parse(l.createdAt)) / DAY).filter(d => d >= 0);
+  const auto = received.filter(l => l.source === "auto" && l.text);
+  return { received, closed, priced, revenue, fees, commission, guyCost, net, guyLeads, guyClosed, guyRevenue,
+    closeRate: (rWon + rLost) ? rWon / (rWon + rLost) : null, rWon, rLost,
+    avgJob: priced.length ? revenue / priced.length : null,
+    perLead: received.length ? revenue / received.length : null,
+    costPerJob: closed.length ? guyCost / closed.length : null,
+    daysToClose: days.length ? days.reduce((a,b)=>a+b,0) / days.length : null,
+    autoRate: auto.length ? auto.filter(l => l.text.status === "sent").length / auto.length : null };
+}
+function delta(cur, prev, kind){
+  if (prev == null || cur == null) return "";
+  if (kind === "pts") { const d = Math.round((cur - prev) * 100); return `<span class="delta ${d>0?"up":d<0?"down":"flat"}">${d>0?"+":""}${d} pts</span>`; }
+  if (!prev) return cur ? `<span class="delta up">new</span>` : "";
+  const d = Math.round((cur - prev) / Math.abs(prev) * 100);
+  const good = kind === "cost" ? d <= 0 : d >= 0;
+  return `<span class="delta ${d===0?"flat":good?"up":"down"}">${d>0?"▲":d<0?"▼":""}${Math.abs(d)}%</span>`;
+}
 
+// ---------- render ----------
 function render(){
-  $("#setupBanner").classList.toggle("hide", state.connected !== false);
-  document.querySelectorAll("#range button").forEach(b => b.classList.toggle("on", b.dataset.r === state.range));
-  const L = inRange();
-  renderKpis(L); renderDaily(); renderOutcomes(L); renderServices(L); renderLost(L); renderAttention(); renderList(L);
+  $("#setupBanner").classList.toggle("hide", S.connected !== false);
+  document.querySelectorAll("#tabs a").forEach(a => a.classList.toggle("on", a.dataset.v === S.view));
+  for (const v of ["overview","leads","payouts"]) $("#view-" + v).classList.toggle("hide", v !== S.view);
+  if (S.view === "overview") renderOverview();
+  if (S.view === "leads") renderLeads();
+  if (S.view === "payouts") renderPayouts();
 }
 
-function renderKpis(L){
-  const today = startOfDay(new Date()).getTime();
-  const nToday = state.leads.filter(l => Date.parse(l.createdAt) >= today).length;
-  const won = L.filter(l => l.stage === "won"), lost = L.filter(l => l.stage === "lost");
-  const priced = won.filter(l => l.wonAmount != null);
-  const revenue = priced.reduce((a,l) => a + l.wonAmount, 0);
-  const open = state.leads.filter(l => l.stage === "quoted");
-  const openVal = open.reduce((a,l) => a + (l.quote || 0), 0);
-  const auto = L.filter(l => l.source === "auto" && l.text);
-  const sent = auto.filter(l => l.text.status === "sent");
-  const secs = sent.map(l => (Date.parse(l.text.at) - Date.parse(l.createdAt)) / 1000).filter(x => x >= 0).sort((a,b)=>a-b);
-  const med = secs.length ? secs[Math.floor(secs.length/2)] : null;
-  const failed = auto.length - sent.length;
-  const tiles = [
-    ["Leads", L.length, state.range === "today" ? "today" : `${nToday} today`],
-    ["Close rate", pct(won.length, won.length + lost.length), (won.length + lost.length) ? `${won.length} won · ${lost.length} lost` : "No decisions yet", won.length ? "good" : ""],
-    ["Revenue won", money(revenue), `${won.length} job${won.length===1?"":"s"}`],
-    ["Average job", priced.length ? money(revenue / priced.length) : "—", priced.length ? `from ${priced.length} priced job${priced.length===1?"":"s"}` : "Add job prices to see this"],
-    ["Open estimates", money(openVal), `${open.length} waiting on a decision`],
-    ["Auto-text", auto.length ? pct(sent.length, auto.length) : "—", auto.length ? (failed ? `${failed} failed` : med != null ? `sent in ~${Math.max(1,Math.round(med))}s` : "") : "No auto leads yet"],
+function renderOverview(){
+  const p = periodRange($("#period").value, $("#cFrom").value, $("#cTo").value);
+  const pr = prevRange(p);
+  const M = metrics(p), P = pr ? metrics(pr) : null;
+  $("#cmpLabel").textContent = `${fmtDY(p.start)} – ${fmtDY(addD(p.end,-1))}` + (pr ? ` · arrows compare with ${fmtD(pr.start)} – ${fmtD(addD(pr.end,-1))}` : "");
+  const margin = M.revenue ? Math.round(M.net / M.revenue * 100) + "% kept" : "";
+  const k = [
+    ["Revenue", money(M.revenue), `${M.closed.length} job${M.closed.length===1?"":"s"} closed`, delta(M.revenue, P?.revenue), "hero"],
+    ["Kept after lead guy", money(M.net), margin, delta(M.net, P?.net), "net"],
+    ["Paid to lead guy", money2(M.guyCost), `${money2(M.fees)} leads + ${money2(M.commission)} commission`, delta(M.guyCost, P?.guyCost, "cost")],
+    ["Close rate", M.closeRate == null ? "—" : Math.round(M.closeRate*100) + "%", `${M.rWon} won · ${M.rLost} lost`, delta(M.closeRate, P?.closeRate, "pts")],
+    ["Leads received", M.received.length, `${M.guyLeads.length} from lead guy`, delta(M.received.length, P?.received.length)],
+    ["Jobs closed", M.closed.length, M.priced.length < M.closed.length ? `${M.closed.length - M.priced.length} missing a price` : "all priced", delta(M.closed.length, P?.closed.length)],
+    ["Average job", M.avgJob == null ? "—" : money(M.avgJob), P?.avgJob ? `was ${money(P.avgJob)}` : "", delta(M.avgJob, P?.avgJob)],
+    ["Open estimates", money(S.leads.filter(l=>l.stage==="quoted").reduce((a,l)=>a+(l.quote||0),0)), `${S.leads.filter(l=>l.stage==="quoted").length} waiting on a yes`, ""],
   ];
-  $("#kpis").innerHTML = tiles.map(([l,v,h,c]) => `<div class="kpi ${c||""}"><div class="label">${l}</div><div class="val">${v}</div><div class="hint">${esc(h)}</div></div>`).join("");
+  $("#kpis").innerHTML = k.map(([l,v,h,d,c]) => `<div class="kpi ${c||""}"><div class="l">${l}</div><div class="v">${v}</div><div class="h">${d||""}<span>${esc(h)}</span></div></div>`).join("");
+  const follow = S.leads.filter(followUp).length;
+  const minis = [
+    ["Revenue per lead", M.perLead == null ? "—" : money(M.perLead)],
+    ["Lead guy cost per job", M.costPerJob == null ? "—" : money(M.costPerJob)],
+    ["Lead guy share of revenue", M.revenue ? Math.round(M.guyCost / M.revenue * 100) + "%" : "—"],
+    ["Days from lead to close", M.daysToClose == null ? "—" : M.daysToClose.toFixed(1)],
+    ["Intro texts sent", M.autoRate == null ? "—" : Math.round(M.autoRate*100) + "%"],
+    ["Need follow-up now", follow],
+  ];
+  $("#minis").innerHTML = minis.map(([l,v]) => `<div class="mini"><div class="l">${l}</div><div class="v">${v}</div></div>`).join("");
+
+  renderTrend(p);
+  renderROI(M);
+  renderFunnel(M.received);
+  renderOutcomes(M.received);
+  renderLost(M.received);
+  renderServices(M.received);
+  renderAttention();
 }
 
-function renderDaily(){
-  // Daily bars for short ranges, weekly bars for "All".
-  const weekly = state.range === "all";
-  const nDays = state.range === "today" || state.range === "7" ? 14 : weekly ? null : Number(state.range);
-  let buckets = [];
-  if (weekly) {
-    const first = state.leads.length ? Math.min(...state.leads.map(l => Date.parse(l.createdAt))) : Date.now();
-    let s = startOfDay(first); s = new Date(s.getTime() - s.getDay() * DAY);
-    for (let t = s.getTime(); t <= Date.now(); t += 7 * DAY) buckets.push({ start:t, end:t + 7*DAY });
-    buckets = buckets.slice(-52);
-  } else {
-    const s0 = startOfDay(Date.now() - (nDays - 1) * DAY).getTime();
-    for (let i = 0; i < nDays; i++) { const t = startOfDay(s0 + i*DAY + HOUR*2).getTime(); buckets.push({ start:t, end:startOfDay(t + DAY + HOUR*2).getTime() }); }
+function buckets(p){
+  const span = (p.end - p.start) / DAY;
+  const grain = span <= 14 ? "day" : span <= 120 ? "week" : "month";
+  const out = [];
+  let s = grain === "day" ? sod(p.start) : grain === "week" ? wkStart(p.start) : new Date(new Date(p.start).getFullYear(), new Date(p.start).getMonth(), 1);
+  while (s < p.end) {
+    const e = grain === "day" ? addD(s,1) : grain === "week" ? addD(s,7) : new Date(s.getFullYear(), s.getMonth()+1, 1);
+    out.push({ start: s, end: e, label: grain === "month" ? s.toLocaleDateString("en-US",{month:"short", year: span > 400 ? "2-digit" : undefined}) : fmtD(s) });
+    s = e;
   }
-  $("#dailyTitle").innerHTML = weekly ? "Leads per week" : `Leads per day <small>last ${nDays} days</small>`;
-  for (const b of buckets) {
-    const ls = state.leads.filter(l => { const t = Date.parse(l.createdAt); return t >= b.start && t < b.end; });
-    b.total = ls.length; b.won = ls.filter(l => l.stage === "won").length;
-  }
-  const W = 640, H = 190, padL = 26, padB = 22, padT = 8;
-  const max = Math.max(4, ...buckets.map(b => b.total));
-  const yMax = Math.ceil(max / 4) * 4;
-  const bw = (W - padL) / buckets.length;
-  const y = v => padT + (H - padT - padB) * (1 - v / yMax);
+  return { grain, list: out.slice(-60) };
+}
+function svgBars(list, series, H = 200){
+  const W = 640, padL = 44, padB = 22, padT = 10;
+  const max = Math.max(1, ...list.map(b => series.reduce((a,s) => s.stack ? a + Math.max(0,b[s.key]) : Math.max(a, b[s.key]), 0)), ...list.map(b => Math.max(...series.map(s => b[s.key]))));
+  const nice = (v) => { const m = Math.pow(10, Math.floor(Math.log10(v))); for (const f of [1,2,2.5,5,10]) if (f*m >= v) return f*m; return v; };
+  const yMax = nice(max);
+  const y = (v) => padT + (H - padT - padB) * (1 - v / yMax);
+  const groups = series.some(s => !s.stack) ? series.filter(s => !s.stack).length : 1;
+  const bw = (W - padL) / list.length, gw = bw * 0.72 / groups;
   let g = "";
-  for (let i = 0; i <= 4; i++) { const v = yMax * i / 4, yy = y(v); g += `<line x1="${padL}" x2="${W}" y1="${yy}" y2="${yy}" stroke="#eef2f7"/><text x="${padL-6}" y="${yy+4}" text-anchor="end">${v}</text>`; }
-  buckets.forEach((b, i) => {
-    const x = padL + i * bw + bw * 0.15, w = Math.max(2, bw * 0.7);
-    const d = new Date(b.start).toLocaleDateString("en-US",{month:"short",day:"numeric"});
-    const tip = `${weekly ? "Week of " : ""}${d}: ${b.total} lead${b.total===1?"":"s"}, ${b.won} won`;
-    if (b.total) {
-      g += `<g><title>${tip}</title><rect x="${x}" y="${y(b.total)}" width="${w}" height="${y(0)-y(b.total)}" rx="2" fill="#9ec5ee"/>`;
-      if (b.won) g += `<rect x="${x}" y="${y(b.won)}" width="${w}" height="${y(0)-y(b.won)}" rx="2" fill="var(--s-won)"/>`;
-      g += `</g>`;
-    } else g += `<rect x="${x}" y="${y(0)-1}" width="${w}" height="1" fill="#e2e8f0"><title>${tip}</title></rect>`;
-    const every = Math.ceil(buckets.length / 7);
-    if (i % every === 0 || i === buckets.length - 1) g += `<text x="${x + w/2}" y="${H-6}" text-anchor="middle">${d}</text>`;
+  for (let i = 0; i <= 4; i++) { const v = yMax*i/4, yy = y(v); g += `<line x1="${padL}" x2="${W}" y1="${yy}" y2="${yy}" stroke="#eef2f7"/><text x="${padL-6}" y="${yy+4}" text-anchor="end">${series[0].money ? (v>=1000? "$"+(v/1000)+"k" : "$"+v) : v}</text>`; }
+  const every = Math.ceil(list.length / 8);
+  list.forEach((b, i) => {
+    const x0 = padL + i * bw + bw * 0.14;
+    let tip = esc(b.tip || b.label), body = "";
+    if (series.every(s => s.stack)) {
+      let acc = 0;
+      for (const s of series) { const v = Math.max(0, b[s.key]); if (!v) continue; body += `<rect x="${x0}" y="${y(acc+v)}" width="${gw}" height="${y(acc)-y(acc+v)}" rx="2" fill="${s.color}"/>`; acc += v; }
+      if (!acc) body = `<rect x="${x0}" y="${y(0)-1}" width="${gw}" height="1" fill="#e2e8f0"/>`;
+    } else {
+      series.forEach((s, j) => { const v = b[s.key]; body += v ? `<rect x="${x0 + j*gw}" y="${y(v)}" width="${gw*0.92}" height="${y(0)-y(v)}" rx="2" fill="${s.color}"/>` : `<rect x="${x0 + j*gw}" y="${y(0)-1}" width="${gw*0.92}" height="1" fill="#e2e8f0"/>`; });
+    }
+    g += `<g><title>${tip}</title><rect x="${padL + i*bw}" y="${padT}" width="${bw}" height="${H-padT-padB}" fill="transparent"/>${body}</g>`;
+    if (i % every === 0) g += `<text x="${x0 + gw*groups/2}" y="${H-6}" text-anchor="middle">${esc(b.label)}</text>`;
   });
-  $("#daily").innerHTML = `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Leads over time">${g}</svg>`;
+  return `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img">${g}</svg>`;
 }
-
+function renderTrend(p){
+  const { grain, list } = buckets(p);
+  $("#trendGrain").textContent = `by ${grain}`;
+  for (const b of list) {
+    const m = metrics(b);
+    b.revenue = m.revenue; b.cost = m.guyCost; b.net = Math.max(0, m.net); b.costShown = m.guyCost;
+    b.leads = m.received.length; b.won = m.closed.length;
+    b.tipMoney = `${b.label}: ${money(m.revenue)} revenue, ${money2(m.guyCost)} to lead guy, ${money(m.net)} kept`;
+    b.tipLeads = `${b.label}: ${b.leads} leads in, ${b.won} jobs closed`;
+  }
+  $("#chartMoney").innerHTML = svgBars(list.map(b => ({...b, tip:b.tipMoney})), [
+    { key:"net", color:"var(--c-net)", stack:true, money:true }, { key:"costShown", color:"var(--c-cost)", stack:true, money:true }]);
+  $("#chartLeads").innerHTML = svgBars(list.map(b => ({...b, tip:b.tipLeads})), [
+    { key:"leads", color:"var(--c-leads)" }, { key:"won", color:"var(--s-won)" }], 180);
+}
+function renderROI(M){
+  const ret = M.guyCost ? M.guyRevenue / M.guyCost : null;
+  $("#roi").innerHTML = `<div class="roi">
+    <div class="big"><div class="l">Revenue per $1 paid to him</div><div class="v">${ret == null ? "—" : money(ret, true)}</div></div>
+    <div><div class="l">His leads</div><div class="v">${M.guyLeads.length}</div></div>
+    <div><div class="l">His jobs closed</div><div class="v">${M.guyClosed.length}</div></div>
+    <div><div class="l">Revenue from his jobs</div><div class="v">${money(M.guyRevenue)}</div></div>
+    <div><div class="l">Paid to him</div><div class="v">${money2(M.guyCost)}</div></div>
+    <div><div class="l">Kept from his jobs</div><div class="v">${money(M.guyRevenue - M.guyCost)}</div></div>
+    <div><div class="l">His close rate</div><div class="v">${(() => { const w = M.guyLeads.filter(l=>l.stage==="won").length, lo = M.guyLeads.filter(l=>l.stage==="lost").length; return pct(w, w+lo); })()}</div></div>
+  </div>`;
+}
+function renderFunnel(L){
+  if (!L.length) { $("#funnel").innerHTML = `<div class="empty">No leads in this period</div>`; return; }
+  const est = L.filter(l => l.quote != null || l.stage === "quoted" || l.stage === "won").length;
+  const contacted = L.filter(l => l.stage !== "new").length;
+  const won = L.filter(l => l.stage === "won").length;
+  const steps = [["Leads received", L.length, "var(--c-leads)"], ["Contacted", contacted, "var(--s-contacted)"], ["Got an estimate", est, "var(--s-quoted)"], ["Won", won, "var(--s-won)"]];
+  $("#funnel").innerHTML = `<div class="funnel">${steps.map(([t,n,c]) => `<div class="f"><div class="ft"><span>${t}</span><span><b class="n">${n}</b> <span class="pct">${pct(n, L.length)}</span></span></div><div class="track"><div class="fill" style="width:${n/L.length*100}%;background:${c}"></div></div></div>`).join("")}</div>`;
+}
 function renderOutcomes(L){
   if (!L.length) { $("#outcomes").innerHTML = `<div class="empty">No leads in this period</div>`; return; }
-  const counts = state.stages.map(s => [s, L.filter(l => l.stage === s).length]);
-  $("#outcomes").innerHTML =
-    `<div class="stack">${counts.filter(c=>c[1]).map(([s,n]) => `<div title="${STAGE[s].label}: ${n}" style="width:${n/L.length*100}%;background:${STAGE[s].color}"></div>`).join("")}</div>
-     <div class="rows">${counts.map(([s,n]) => `<div class="row"><span><span class="dot" style="background:${STAGE[s].color}"></span>${STAGE[s].label}</span><span class="n">${n}</span><span class="pct">${pct(n,L.length)}</span></div>`).join("")}</div>`;
+  const counts = S.stages.map(s => [s, L.filter(l => l.stage === s).length]);
+  $("#outcomes").innerHTML = `<div class="stack">${counts.filter(c=>c[1]).map(([s,n]) => `<div title="${STAGE[s].label}: ${n}" style="width:${n/L.length*100}%;background:${STAGE[s].color}"></div>`).join("")}</div>
+    <div class="rows">${counts.map(([s,n]) => `<div class="r"><span><span class="dot" style="background:${STAGE[s].color}"></span>${STAGE[s].label}</span><span class="n">${n}</span><span class="pct">${pct(n,L.length)}</span></div>`).join("")}</div>`;
 }
-
-function renderServices(L){
-  const rows = state.services.map(s => {
-    const ls = L.filter(l => l.service === s);
-    const won = ls.filter(l => l.stage === "won"), lost = ls.filter(l => l.stage === "lost");
-    return { s, n: ls.length, won: won.length, rate: pct(won.length, won.length + lost.length), rev: won.reduce((a,l)=>a+(l.wonAmount||0),0) };
-  }).filter(r => r.n).sort((a,b) => b.n - a.n);
-  $("#services").innerHTML = rows.length ? `<table><tr><th>Service</th><th class="r">Leads</th><th class="r">Won</th><th class="r">Close rate</th><th class="r">Revenue</th></tr>
-    ${rows.map(r => `<tr><td>${esc(r.s)}</td><td class="r">${r.n}</td><td class="r">${r.won}</td><td class="r">${r.rate}</td><td class="r">${money(r.rev)}</td></tr>`).join("")}</table>`
-    : `<div class="empty">No leads in this period</div>`;
-}
-
 function renderLost(L){
   const lost = L.filter(l => l.stage === "lost");
   if (!lost.length) { $("#lost").innerHTML = `<div class="empty">No lost jobs in this period</div>`; return; }
-  const counts = [...state.lostReasons, null].map(r => [r || "No reason given", lost.filter(l => (l.lostReason || null) === r).length]).filter(c => c[1]).sort((a,b)=>b[1]-a[1]);
-  $("#lost").innerHTML = `<div class="bars">${counts.map(([r,n]) => `<div class="b"><div class="b-top"><span>${esc(r)}</span><span><b>${n}</b> <span style="color:var(--muted)">${pct(n,lost.length)}</span></span></div><div class="track"><div class="fill" style="width:${n/lost.length*100}%"></div></div></div>`).join("")}</div>`;
+  const counts = [...S.lostReasons, null].map(r => [r || "No reason given", lost.filter(l => (l.lostReason || null) === r).length]).filter(c => c[1]).sort((a,b)=>b[1]-a[1]);
+  $("#lost").innerHTML = `<div class="bars">${counts.map(([r,n]) => `<div class="b"><div class="bt"><span>${esc(r)}</span><span><b>${n}</b> <span class="pct">${pct(n,lost.length)}</span></span></div><div class="track"><div class="fill" style="width:${n/lost.length*100}%;background:var(--s-lost)"></div></div></div>`).join("")}</div>`;
 }
-
+function renderServices(L){
+  const rows = S.services.map(s => {
+    const ls = L.filter(l => l.service === s), won = ls.filter(l => l.stage === "won"), lost = ls.filter(l => l.stage === "lost");
+    const rev = won.reduce((a,l)=>a+(l.wonAmount||0),0), pricedN = won.filter(l=>l.wonAmount!=null).length;
+    return { s, n: ls.length, won: won.length, rate: pct(won.length, won.length + lost.length), rev, avg: pricedN ? rev/pricedN : null, open: ls.filter(l=>OPEN.includes(l.stage)).length };
+  }).filter(r => r.n).sort((a,b) => b.rev - a.rev || b.n - a.n);
+  const tot = rows.reduce((a,r) => ({ n:a.n+r.n, won:a.won+r.won, rev:a.rev+r.rev, open:a.open+r.open }), { n:0, won:0, rev:0, open:0 });
+  $("#services").innerHTML = rows.length ? `<table><tr><th>Service</th><th class="r">Leads</th><th class="r">Open</th><th class="r">Won</th><th class="r">Close rate</th><th class="r">Revenue</th><th class="r hide-sm">Avg job</th><th class="r hide-sm">Share</th></tr>
+    ${rows.map(r => `<tr><td>${esc(r.s)}</td><td class="r">${r.n}</td><td class="r">${r.open}</td><td class="r">${r.won}</td><td class="r">${r.rate}</td><td class="r">${money(r.rev)}</td><td class="r hide-sm">${r.avg==null?"—":money(r.avg)}</td><td class="r hide-sm">${pct(r.rev, tot.rev)}</td></tr>`).join("")}
+    <tr class="tot"><td>Total</td><td class="r">${tot.n}</td><td class="r">${tot.open}</td><td class="r">${tot.won}</td><td class="r"></td><td class="r">${money(tot.rev)}</td><td class="hide-sm"></td><td class="hide-sm"></td></tr></table>`
+    : `<div class="empty">No leads in this period</div>`;
+}
 function since(iso){
   const d = Math.floor((Date.now() - Date.parse(iso)) / DAY);
   if (d < 1) return `for ${Math.max(1, Math.floor((Date.now() - Date.parse(iso)) / HOUR))}h`;
   if (d < 30) return `for ${d} day${d===1?"":"s"}`;
-  return `since ${new Date(iso).toLocaleDateString("en-US",{month:"short",day:"numeric"})}`;
+  return `since ${fmtD(iso)}`;
 }
-function followUpReason(l){
+function followUp(l){
   const at = l.stageChangedAt || l.createdAt, age = Date.now() - Date.parse(at);
   if (l.stage === "new" && age > 4*HOUR) return `New with no update ${since(at)}`;
   if (l.stage === "contacted" && age > 2*DAY) return `Contacted, no estimate yet ${since(at)}`;
@@ -321,49 +562,160 @@ function followUpReason(l){
   return null;
 }
 function renderAttention(){
-  const items = state.leads.map(l => [l, followUpReason(l)]).filter(x => x[1])
-    .sort((a,b) => Date.parse(a[0].stageChangedAt||a[0].createdAt) - Date.parse(b[0].stageChangedAt||b[0].createdAt));
+  const items = S.leads.map(l => [l, followUp(l)]).filter(x => x[1]).sort((a,b) => Date.parse(a[0].stageChangedAt||a[0].createdAt) - Date.parse(b[0].stageChangedAt||b[0].createdAt));
   $("#attCard").classList.toggle("hide", !items.length);
-  $("#attCount").textContent = items.length ? `${items.length}` : "";
-  $("#attention").innerHTML = items.slice(0, 8).map(([l,why]) =>
-    `<button class="att-item" data-id="${l.id}"><span><b>${esc(l.name)}</b> <span style="color:var(--muted)">· ${esc(l.service)}</span><br><span class="why">${esc(why)}</span></span>${pill(l.stage)}</button>`).join("")
-    + (items.length > 8 ? `<div class="meta" style="color:var(--muted);font-size:12px">+ ${items.length - 8} more</div>` : "");
+  $("#attCount").textContent = items.length ? `${items.length} · oldest first` : "";
+  $("#attention").innerHTML = items.slice(0, 8).map(([l,why]) => `<button class="att-item" data-id="${l.id}"><span><b>${esc(l.name)}</b> <span style="color:var(--muted)">· ${esc(l.service)}</span><br><span class="why">${esc(why)}</span></span>${pill(l.stage)}</button>`).join("")
+    + (items.length > 8 ? `<a href="#leads" class="ghost" data-filter="open">See all ${items.length} →</a>` : "");
 }
 
-function renderList(L){
-  const counts = Object.fromEntries(state.stages.map(s => [s, L.filter(l => l.stage === s).length]));
-  $("#chips").innerHTML = [["all", `All ${L.length}`], ...state.stages.map(s => [s, `${STAGE[s].label} ${counts[s]}`])]
-    .map(([k,t]) => `<button class="chip ${state.filter===k?"on":""}" data-f="${k}">${t}</button>`).join("");
-  const q = state.q.trim().toLowerCase(), qd = q.replace(/\D/g,"");
-  const rows = L.filter(l => state.filter === "all" || l.stage === state.filter)
-    .filter(l => !q || [l.name,l.address,l.request,l.notes].some(v => String(v||"").toLowerCase().includes(q)) || (qd.length >= 3 && String(l.phone||"").includes(qd)));
-  $("#listCount").textContent = rows.length !== L.length ? `${rows.length} of ${L.length}` : "";
-  const more = rows.length - state.shown;
-  $("#list").innerHTML = rows.length ? rows.slice(0, state.shown).map(l => {
-    const amt = l.stage === "won" ? money(l.wonAmount) : l.quote != null ? `<span style="color:var(--muted);font-weight:500">${money(l.quote)}</span>` : "";
-    return `<button class="lead" data-id="${l.id}">
-      <div class="c-nm"><div class="nm">${esc(l.name)}</div><div class="sm">${ago(l.createdAt)} · ${esc(fmtPhone(l.phone))}</div></div>
-      <div class="c-req"><div class="sm" style="color:var(--ink)">${esc(l.request || "—")}</div><div class="sm">${esc(l.address || "")}</div></div>
-      <div class="c-svc sm">${esc(l.service)}</div>
-      <div class="c-st">${pill(l.stage)}</div>
-      <div class="c-amt amt">${amt}</div></button>`;
-  }).join("") + (more > 0 ? `<div style="text-align:center;padding-top:12px"><button class="btn" id="moreBtn">Show ${Math.min(25, more)} more</button></div>` : "") : `<div class="empty">${state.leads.length ? "No leads match" : "Leads will show up here as soon as they're texted in."}</div>`;
+// ---------- leads view ----------
+const L_CHIPS = [["all","All"],["open","Open"],["new","New"],["contacted","Contacted"],["quoted","Estimate sent"],["won","Won"],["lost","Lost"],["bad_fit","Not a fit"]];
+function leadMatches(l, f){
+  if (f === "all") return true;
+  if (f === "open") return OPEN.includes(l.stage);
+  return l.stage === f;
+}
+function filteredLeads(ignoreChip){
+  const q = $("#lSearch").value.trim().toLowerCase(), qd = q.replace(/\D/g,"");
+  const svc = $("#lService").value, src = $("#lSource").value, by = $("#lDateBy").value, per = $("#lPeriod").value;
+  const r = per === "all" ? null : periodRange(per, $("#lFrom").value, $("#lTo").value);
+  let rows = S.leads.filter(l =>
+    (ignoreChip || leadMatches(l, S.lFilter)) &&
+    (!svc || l.service === svc) &&
+    (!src || (src === "guy" ? l.fromLeadGuy : !l.fromLeadGuy)) &&
+    (!r || inR(by === "closed" ? l.closedAt : l.createdAt, r)) &&
+    (!q || [l.name,l.address,l.request,l.notes,l.service].some(v => String(v||"").toLowerCase().includes(q)) || (qd.length >= 3 && String(l.phone||"").includes(qd))));
+  const sort = $("#lSort").value;
+  const by2 = { new: (a,b) => Date.parse(b.createdAt) - Date.parse(a.createdAt), old: (a,b) => Date.parse(a.createdAt) - Date.parse(b.createdAt),
+    price: (a,b) => (b.wonAmount||0) - (a.wonAmount||0), quote: (a,b) => (b.quote||0) - (a.quote||0),
+    closed: (a,b) => (Date.parse(b.closedAt)||0) - (Date.parse(a.closedAt)||0), name: (a,b) => a.name.localeCompare(b.name) };
+  return rows.sort(by2[sort] || by2.new);
+}
+function renderLeads(){
+  const base = filteredLeads(true);
+  $("#lChips").innerHTML = L_CHIPS.map(([k,t]) => `<button class="chip ${S.lFilter===k?"on":""}" data-f="${k}">${t}<span class="c">${base.filter(l => leadMatches(l,k)).length}</span></button>`).join("");
+  const rows = filteredLeads();
+  const won = rows.filter(l => l.stage === "won");
+  const rev = won.reduce((a,l)=>a+(l.wonAmount||0),0), guy = rows.reduce((a,l)=>a+earning(l).total,0);
+  const est = rows.filter(l=>l.stage==="quoted").reduce((a,l)=>a+(l.quote||0),0);
+  $("#lSum").innerHTML = `<span><b>${rows.length}</b> leads</span><span><b>${won.length}</b> won</span><span>Revenue <b>${money(rev)}</b></span><span>Lead guy <b>${money2(guy)}</b></span><span>Kept <b>${money(rev - guy)}</b></span>${est ? `<span>Open estimates <b>${money(est)}</b></span>` : ""}`;
+  const shown = rows.slice(0, S.lShown);
+  $("#lBody").innerHTML = shown.length ? shown.map(l => {
+    const e = earning(l);
+    return `<tr class="lead" data-id="${l.id}"><td><div>${fmtD(l.createdAt)}</div><div class="sub">${ago(l.createdAt)}</div></td>
+      <td><div class="nm">${esc(l.name)}</div><div class="sub">${esc(fmtPhone(l.phone))}${l.fromLeadGuy ? "" : " · other source"}</div></td>
+      <td>${esc(l.service)}</td><td>${pill(l.stage)}${l.stage==="lost"&&l.lostReason?`<div class="sub">${esc(l.lostReason)}</div>`:""}</td>
+      <td class="r">${l.quote!=null?money(l.quote):"—"}</td><td class="r"><b>${l.stage==="won"?money(l.wonAmount):"—"}</b></td>
+      <td>${l.stage==="won"?fmtD(l.closedAt):"—"}</td><td class="r">${e.total?money2(e.total):"—"}</td></tr>`;
+  }).join("") : `<tr><td colspan="8" class="empty">${S.leads.length ? "No leads match these filters" : "Leads will show up here as they come in."}</td></tr>`;
+  $("#lCards").innerHTML = shown.length ? shown.map(l => `<button class="lcard" data-id="${l.id}">
+      <span class="nm">${esc(l.name)}</span><span class="rt">${pill(l.stage)}</span>
+      <span class="sub">${esc(l.service)} · ${fmtD(l.createdAt)}</span><span class="rt sub">${l.stage==="won" ? `<b style="color:var(--ink)">${money(l.wonAmount)}</b>` : l.quote!=null ? "est. "+money(l.quote) : ""}</span></button>`).join("")
+    : `<div class="empty">${S.leads.length ? "No leads match these filters" : "Leads will show up here as they come in."}</div>`;
+  const more = rows.length - shown.length;
+  $("#lMore").innerHTML = more > 0 ? `<button class="btn" id="lMoreBtn">Show ${Math.min(50, more)} more of ${more}</button>` : "";
 }
 
-// ----- editor -----
+// ---------- payouts view ----------
+function renderPayouts(){
+  const W = S.weeks;
+  const due = W.filter(w => w.status === "due"), cur = W.find(w => w.status === "in_progress");
+  const now = new Date(), mKey = `${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,"0")}`;
+  const paid = W.filter(w => w.status === "paid");
+  const paidMonth = paid.filter(w => w.paidAt && ymdL(w.paidAt).startsWith(mKey)).reduce((a,w)=>a+w.paidTotal,0);
+  const paidYear = paid.filter(w => w.paidAt && new Date(w.paidAt).getFullYear() === now.getFullYear()).reduce((a,w)=>a+w.paidTotal,0);
+  const dueTotal = due.reduce((a,w)=>a+w.total,0);
+  $("#pKpis").innerHTML = [
+    ["Ready to pay", money2(dueTotal), due.length ? `${due.length} week${due.length===1?"":"s"} not marked paid` : "All caught up", dueTotal ? "hero" : ""],
+    [cur ? `Sunday ${fmtD(fromYmd(cur.payDate))}` : "This week", money2(cur?.total || 0), cur ? `so far: ${cur.leadCount} leads, ${cur.closedCount} closed` : ""],
+    ["Paid this month", money2(paidMonth), now.toLocaleDateString("en-US",{month:"long"})],
+    ["Paid this year", money2(paidYear), String(now.getFullYear())],
+  ].map(([l,v,h,c]) => `<div class="kpi ${c||""}"><div class="l">${l}</div><div class="v">${v}</div><div class="h"><span>${esc(h)}</span></div></div>`).join("");
+
+  $("#dueCard").classList.toggle("hide", !due.length);
+  $("#dueList").innerHTML = due.map(w => `<div class="due"><div><b>${money2(w.total)}</b> for ${fmtD(fromYmd(w.weekStart))} – ${fmtD(fromYmd(w.weekEnd))}
+      <div class="note">${w.leadCount} leads × ${money2(S.pay.leadFee)} = ${money2(w.leadFees)} · ${S.pay.rate}% of ${money(w.closedRevenue)} closed = ${money2(w.commission)}${w.missingPrice ? ` · ⚠ ${w.missingPrice} closed job${w.missingPrice===1?" has":"s have"} no price yet` : ""}</div></div>
+      <button class="btn good" data-pay="${w.weekStart}">Mark paid</button></div>`).join("");
+
+  const shown = W.slice(0, S.weeksShown);
+  $("#weeks").innerHTML = W.length ? `<table><tr><th>Week</th><th>Pays on</th><th class="r">Leads</th><th class="r">Lead pay</th><th class="r">Closed</th><th class="r hide-sm">Job revenue</th><th class="r">Commission</th><th class="r">Total</th><th>Status</th></tr>
+    ${shown.map(w => `<tr><td>${fmtD(fromYmd(w.weekStart))} – ${fmtD(fromYmd(w.weekEnd))}</td><td>${fmtD(fromYmd(w.payDate))}</td>
+      <td class="r">${w.leadCount}</td><td class="r">${money2(w.leadFees)}</td><td class="r">${w.closedCount}</td><td class="r hide-sm">${money(w.closedRevenue)}</td><td class="r">${money2(w.commission)}</td><td class="r"><b>${money2(w.total)}</b></td>
+      <td>${w.status === "paid" ? `<span class="pill" style="background:var(--good-soft);color:#166534">Paid ${fmtD(w.paidAt)}</span> <button class="btn sm" data-unpay="${w.weekStart}" title="Undo">Undo</button>${w.changedSincePaid ? `<div class="note">${w.changedSincePaid>0?"+":""}${money2(w.changedSincePaid)} changed since paid</div>` : ""}`
+        : w.status === "due" ? `<button class="btn sm good" data-pay="${w.weekStart}">Mark paid</button>` : `<span class="pill" style="background:var(--brand-soft);color:var(--brand)">In progress</span>`}</td></tr>`).join("")}</table>`
+    : `<div class="empty">No lead guy activity yet</div>`;
+  $("#weeksMore").innerHTML = W.length > shown.length ? `<button class="btn" id="weeksMoreBtn">Show all ${W.length} weeks</button>` : "";
+
+  // months
+  const years = [...new Set(W.map(w => fromYmd(w.payDate).getFullYear()))].sort((a,b)=>b-a);
+  if (!years.length) years.push(now.getFullYear());
+  const ysel = $("#year"), keep = ysel.value;
+  ysel.innerHTML = years.map(y => `<option>${y}</option>`).join("");
+  ysel.value = years.includes(Number(keep)) ? keep : String(years[0]);
+  const Y = Number(ysel.value);
+  const months = Array.from({length:12}, (_, m) => {
+    const ws = W.filter(w => { const d = fromYmd(w.payDate); return d.getFullYear() === Y && d.getMonth() === m; });
+    return { m, ws, leads: ws.reduce((a,w)=>a+w.leadCount,0), fees: ws.reduce((a,w)=>a+w.leadFees,0), closed: ws.reduce((a,w)=>a+w.closedCount,0),
+      rev: ws.reduce((a,w)=>a+w.closedRevenue,0), com: ws.reduce((a,w)=>a+w.commission,0), total: ws.reduce((a,w)=>a+w.total,0),
+      paid: ws.filter(w=>w.status==="paid").reduce((a,w)=>a+w.paidTotal,0), owed: ws.filter(w=>w.status==="due").reduce((a,w)=>a+w.total,0) };
+  }).filter(r => r.ws.length);
+  const T = months.reduce((a,r) => { for (const k of ["leads","fees","closed","rev","com","total","paid","owed"]) a[k] = (a[k]||0) + r[k]; return a; }, {});
+  $("#months").innerHTML = months.length ? `<table><tr><th>Month <span style="font-weight:400">(by pay date)</span></th><th class="r">Leads</th><th class="r">Lead pay</th><th class="r">Closed</th><th class="r hide-sm">Job revenue</th><th class="r">Commission</th><th class="r">Earned</th><th class="r">Paid</th><th class="r">Not paid yet</th></tr>
+    ${months.map(r => `<tr><td>${new Date(Y, r.m, 1).toLocaleDateString("en-US",{month:"long"})}</td><td class="r">${r.leads}</td><td class="r">${money2(r.fees)}</td><td class="r">${r.closed}</td><td class="r hide-sm">${money(r.rev)}</td><td class="r">${money2(r.com)}</td><td class="r">${money2(r.total)}</td><td class="r"><b>${money2(r.paid)}</b></td><td class="r">${r.owed?money2(r.owed):"—"}</td></tr>`).join("")}
+    <tr class="tot"><td>${Y} total</td><td class="r">${T.leads}</td><td class="r">${money2(T.fees)}</td><td class="r">${T.closed}</td><td class="r hide-sm">${money(T.rev)}</td><td class="r">${money2(T.com)}</td><td class="r">${money2(T.total)}</td><td class="r">${money2(T.paid)}</td><td class="r">${T.owed?money2(T.owed):"—"}</td></tr></table>`
+    : `<div class="empty">Nothing for ${Y} yet</div>`;
+
+  // settings form
+  const f = $("#payForm");
+  if (!f.dataset.filled) {
+    f.partnerName.value = S.pay.partnerName || ""; f.leadFee.value = S.pay.leadFee; f.rate.value = S.pay.rate; f.dataset.filled = "1";
+  }
+  $("#pwLabel").textContent = S.pay.partnerLogin ? "Change his password" : "Give him a login password";
+  $("#loginInfo").textContent = S.pay.partnerLogin ? `He signs in at ${location.host} with his own password.` : "No login yet. Set a password to give him access.";
+}
+
+// ---------- CSV ----------
+function downloadCsv(name, rows){
+  const csv = rows.map(r => r.map(v => { const s = v == null ? "" : String(v); return /[",\n]/.test(s) ? `"${s.replace(/"/g,'""')}"` : s; }).join(",")).join("\r\n");
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob(["﻿" + csv], { type: "text/csv" }));
+  a.download = name; document.body.appendChild(a); a.click(); a.remove();
+}
+$("#exportLeads").onclick = () => {
+  const rows = filteredLeads();
+  downloadCsv(`kidds-prowash-leads-${ymdL(new Date())}.csv`, [
+    ["Received","Name","Phone","Address","Service","What they want","Status","Estimate","Job price","Closed on","Lost reason","From lead guy","Lead fee","Commission","Lead guy total","Notes","Intro text"],
+    ...rows.map(l => { const e = earning(l); return [ymdL(l.createdAt), l.name, fmtPhone(l.phone), l.address, l.service, l.request, STAGE[l.stage].label, l.quote, l.stage==="won"?l.wonAmount:"", l.closedAt?ymdL(l.closedAt):"", l.lostReason||"", l.fromLeadGuy?"Yes":"No", e.fee||"", e.commission||"", e.total||"", l.notes, l.text?.status||""]; })]);
+};
+$("#exportWeeks").onclick = () => downloadCsv(`kidds-prowash-lead-guy-payouts-${ymdL(new Date())}.csv`, [
+  ["Week start","Week end","Pay date","Leads","Lead pay","Jobs closed","Job revenue","Commission","Total","Status","Paid on","Amount paid"],
+  ...S.weeks.map(w => [w.weekStart, w.weekEnd, w.payDate, w.leadCount, w.leadFees, w.closedCount, w.closedRevenue, w.commission, w.total, w.status === "in_progress" ? "In progress" : w.status === "paid" ? "Paid" : "Not paid", w.paidAt ? ymdL(w.paidAt) : "", w.paidTotal ?? ""])]);
+
+// ---------- editor ----------
 const ed = $("#editor"), form = $("#edForm");
+function updateEarn(){
+  if (!form.fromLeadGuy.checked) { $("#edEarn").classList.add("hide"); return; }
+  const price = Number(String(form.wonAmount.value).replace(/[$,]/g,"")) || 0;
+  const com = S.draftStage === "won" ? r2(price * S.pay.rate / 100) : 0;
+  $("#edEarn").classList.remove("hide");
+  $("#edEarn").textContent = `Lead guy earns ${money2(S.pay.leadFee)} for this lead` + (S.draftStage === "won" ? ` + ${S.pay.rate}% of the job (${money2(com)}) = ${money2(S.pay.leadFee + com)}` : "");
+}
 function setStage(s){
-  state.draftStage = s;
-  $("#edStages").innerHTML = state.stages.map(k => `<button type="button" data-s="${k}" style="${k===s?`background:${STAGE[k].bg};border-color:${STAGE[k].color};color:${STAGE[k].color}`:""}">${STAGE[k].label}</button>`).join("");
+  S.draftStage = s;
+  $("#edStages").innerHTML = S.stages.map(k => `<button type="button" data-s="${k}" style="${k===s?`background:${STAGE[k].bg};border-color:${STAGE[k].color};color:${STAGE[k].color}`:""}">${STAGE[k].label}</button>`).join("");
   $("#wonWrap").style.visibility = s === "won" ? "visible" : "hidden";
+  $("#closedWrap").classList.toggle("hide", s !== "won");
   $("#lostWrap").classList.toggle("hide", s !== "lost");
   if (s === "won" && !form.wonAmount.value && form.quote.value) form.wonAmount.value = form.quote.value;
+  if (s === "won" && !form.closedAt.value) form.closedAt.value = ymdL(new Date());
+  updateEarn();
 }
 function openEditor(lead){
-  state.editing = lead;
+  S.editing = lead;
   form.reset(); $("#edErr").textContent = "";
-  $("#edService").innerHTML = state.services.map(s => `<option>${esc(s)}</option>`).join("");
-  $("#edLost").innerHTML = `<option value="">Pick a reason</option>` + state.lostReasons.map(s => `<option>${esc(s)}</option>`).join("");
+  $("#edService").innerHTML = S.services.map(s => `<option>${esc(s)}</option>`).join("");
+  $("#edLost").innerHTML = `<option value="">Pick a reason</option>` + S.lostReasons.map(s => `<option>${esc(s)}</option>`).join("");
   $("#sendWrap").classList.toggle("hide", !!lead);
   $("#edDelete").classList.toggle("hide", !lead);
   if (lead) {
@@ -372,6 +724,8 @@ function openEditor(lead){
     for (const f of ["name","address","request","notes"]) form[f].value = lead[f] || "";
     form.phone.value = fmtPhone(lead.phone);
     form.service.value = lead.service; form.quote.value = lead.quote ?? ""; form.wonAmount.value = lead.wonAmount ?? ""; form.lostReason.value = lead.lostReason || "";
+    form.closedAt.value = lead.closedAt ? ymdL(lead.closedAt) : "";
+    form.fromLeadGuy.checked = !!lead.fromLeadGuy;
     const d = String(lead.phone||"").replace(/\D/g,"");
     $("#edQuick").innerHTML = (d ? `<a href="tel:+${d}">Call</a><a href="sms:+${d}">Text</a>` : "") + (lead.address ? `<a target="_blank" rel="noopener" href="https://maps.google.com/?q=${encodeURIComponent(lead.address)}">Map</a>` : "");
     const t = lead.text;
@@ -379,20 +733,22 @@ function openEditor(lead){
     if (t) $("#edText").innerHTML = t.status === "sent" ? `✓ Intro text sent ${ago(t.at)}: “${esc(t.message)}”` : `<span style="color:#b42318">Intro text failed: ${esc(t.error)}</span>`;
     setStage(lead.stage);
   } else {
-    $("#edTitle").textContent = "Add a lead"; $("#edMeta").textContent = "For leads that came in another way, like a phone call";
+    $("#edTitle").textContent = "Add a lead"; $("#edMeta").textContent = "For leads that came in another way, or one the app missed";
     $("#edQuick").innerHTML = ""; $("#edText").classList.add("hide");
-    form.service.value = "Other"; setStage("new");
+    form.service.value = "Other"; form.fromLeadGuy.checked = true; setStage("new");
   }
   ed.showModal();
 }
 $("#edStages").addEventListener("click", e => { const b = e.target.closest("button[data-s]"); if (b) setStage(b.dataset.s); });
+form.wonAmount.addEventListener("input", updateEarn); form.fromLeadGuy.addEventListener("change", updateEarn);
 $("#edCancel").onclick = () => ed.close();
 form.addEventListener("submit", async (e) => {
   e.preventDefault();
   const body = Object.fromEntries(new FormData(form));
-  body.stage = state.draftStage; body.sendText = form.sendText.checked;
+  body.stage = S.draftStage; body.sendText = form.sendText.checked; body.fromLeadGuy = form.fromLeadGuy.checked;
   if (!body.lostReason) body.lostReason = null;
-  const lead = state.editing;
+  if (S.draftStage !== "won") delete body.closedAt;
+  const lead = S.editing;
   $("#edSave").disabled = true;
   try {
     const r = await fetch(lead ? `/api/leads/${lead.id}` : "/api/leads", { method: lead ? "PATCH" : "POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify(body) });
@@ -403,19 +759,52 @@ form.addEventListener("submit", async (e) => {
   finally { $("#edSave").disabled = false; }
 });
 $("#edDelete").onclick = async () => {
-  const lead = state.editing; if (!lead || !confirm(`Delete ${lead.name}? This can't be undone.`)) return;
+  const lead = S.editing; if (!lead || !confirm(`Delete ${lead.name}? This can't be undone.`)) return;
   await fetch(`/api/leads/${lead.id}`, { method:"DELETE" }); ed.close(); load();
 };
 
-// ----- wiring -----
-$("#range").addEventListener("click", e => { const b = e.target.closest("button"); if (!b) return; state.range = b.dataset.r; try { localStorage.setItem("kpw_range", state.range); } catch {} render(); });
-$("#chips").addEventListener("click", e => { const b = e.target.closest(".chip"); if (b) { state.filter = b.dataset.f; state.shown = 25; render(); } });
-$("#search").addEventListener("input", e => { state.q = e.target.value; state.shown = 25; renderList(inRange()); });
-$("#list").addEventListener("click", e => { if (e.target.id === "moreBtn") { state.shown += 25; renderList(inRange()); } });
-document.addEventListener("click", e => { const b = e.target.closest("[data-id]"); if (b) openEditor(state.leads.find(l => l.id === b.dataset.id)); });
+// ---------- wiring ----------
+function route(){
+  const v = (location.hash || "#overview").slice(1);
+  S.view = ["overview","leads","payouts"].includes(v) ? v : "overview";
+  render();
+}
+window.addEventListener("hashchange", route);
+$("#period").addEventListener("change", e => { $("#customWrap").classList.toggle("hide", e.target.value !== "custom"); pref("period", e.target.value); renderOverview(); });
+for (const id of ["#cFrom","#cTo"]) $(id).addEventListener("change", renderOverview);
+for (const id of ["#lService","#lSource","#lDateBy","#lSort","#lFrom","#lTo"]) $(id).addEventListener("change", () => { S.lShown = 50; renderLeads(); });
+$("#lPeriod").addEventListener("change", e => { $("#lCustom").classList.toggle("hide", e.target.value !== "custom"); S.lShown = 50; renderLeads(); });
+$("#lSearch").addEventListener("input", () => { S.lShown = 50; renderLeads(); });
+$("#year").addEventListener("change", renderPayouts);
+document.addEventListener("click", async e => {
+  const chip = e.target.closest("#lChips .chip"); if (chip) { S.lFilter = chip.dataset.f; S.lShown = 50; renderLeads(); return; }
+  if (e.target.id === "lMoreBtn") { S.lShown += 50; renderLeads(); return; }
+  if (e.target.id === "weeksMoreBtn") { S.weeksShown = 9999; renderPayouts(); return; }
+  const f = e.target.closest("[data-filter]"); if (f) { S.lFilter = f.dataset.filter; }
+  const pay = e.target.closest("[data-pay]");
+  if (pay) { pay.disabled = true; await fetch("/api/payouts", { method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify({ weekStart: pay.dataset.pay }) }); return load(); }
+  const unpay = e.target.closest("[data-unpay]");
+  if (unpay) { unpay.disabled = true; await fetch(`/api/payouts/${unpay.dataset.unpay}`, { method:"DELETE" }); return load(); }
+  const row = e.target.closest("[data-id]"); if (row) openEditor(S.leads.find(l => l.id === row.dataset.id));
+});
+$("#payForm").addEventListener("submit", async e => {
+  e.preventDefault();
+  const f = e.target, msg = $("#payMsg");
+  const body = { partnerName: f.partnerName.value, leadFee: f.leadFee.value, rate: f.rate.value };
+  if (f.partnerPassword.value) body.partnerPassword = f.partnerPassword.value;
+  const r = await fetch("/api/pay-settings", { method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify(body) });
+  const j = await r.json();
+  msg.className = "msg " + (r.ok ? "ok" : "err");
+  msg.textContent = r.ok ? (body.partnerPassword ? "Saved. His password is set; send it to him privately." : "Saved.") : (j.error || "Couldn't save");
+  if (r.ok) { f.partnerPassword.value = ""; f.dataset.filled = ""; await load(); }
+});
 $("#addBtn").onclick = () => openEditor(null);
+
+const savedPeriod = pref("period");
+if (savedPeriod && $(`#period option[value="${savedPeriod}"]`) && savedPeriod !== "custom") $("#period").value = savedPeriod;
+route();
 load();
-setInterval(() => { if (!ed.open) load(); }, 60000);
+setInterval(() => { if (!ed.open && document.visibilityState === "visible") load(); }, 60000);
 </script>
 </body>
 </html>
