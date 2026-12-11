@@ -169,16 +169,30 @@ app.set("trust proxy", 1);
 const seenDeliveries = new Set();
 const webhookStatus = { lastReceivedAt: null, lastRejectedAt: null };
 
-app.post("/webhooks/quo", express.raw({ type: "application/json" }), async (req, res) => {
+// Activity log: every message Quo sends this app, and what the app did with it.
+const ACTIVITY_FILE = path.join(path.dirname(DATA_FILE), "quo-activity.json");
+let activity = [];
+try { activity = JSON.parse(fs.readFileSync(ACTIVITY_FILE, "utf8")); } catch {}
+function logActivity(entry) {
+  activity.unshift({ at: new Date().toISOString(), ...entry });
+  activity = activity.slice(0, 50);
+  try { fs.writeFileSync(ACTIVITY_FILE, JSON.stringify(activity, null, 2)); } catch {}
+  console.log(`[quo] ${entry.result}${entry.from ? " from " + entry.from : ""}`);
+}
+
+app.post("/webhooks/quo", express.raw({ type: "*/*" }), async (req, res) => {
   let event;
   try {
+    if (!webhookKey()) throw new Error("not connected");
     event = new Webhook(webhookKey()).verify(req.body, {
       "webhook-id": req.header("webhook-id"),
       "webhook-timestamp": req.header("webhook-timestamp"),
       "webhook-signature": req.header("webhook-signature"),
     });
-  } catch {
+  } catch (err) {
     webhookStatus.lastRejectedAt = new Date().toISOString();
+    const sigHeaders = Object.keys(req.headers).filter((h) => /sig|webhook|openphone|quo|svix/i.test(h)).join(", ") || "none";
+    logActivity({ result: `Rejected: couldn't verify it came from Quo (${err.message}; headers: ${sigHeaders})`, ok: false });
     return res.status(401).send("bad signature");
   }
   webhookStatus.lastReceivedAt = new Date().toISOString();
@@ -188,18 +202,22 @@ app.post("/webhooks/quo", express.raw({ type: "application/json" }), async (req,
   if (seenDeliveries.has(deliveryId)) return;
   seenDeliveries.add(deliveryId);
 
-  if (event.type !== "message.received") return;
+  const rawText = event.data?.resource?.text ?? event.data?.object?.text ?? event.data?.object?.body ?? "";
   const sender = toE164(senderOf(event) || "");
-  if (LEAD_SOURCE_NUMBER && sender && sender !== toE164(LEAD_SOURCE_NUMBER)) return;
+  const base = { from: sender || senderOf(event) || "unknown", text: String(rawText).slice(0, 160) };
 
-  const parsed = parseLead(event.data?.resource?.text || "");
-  if (!parsed) return;
+  if (event.type !== "message.received") return logActivity({ ...base, result: `Ignored: event type ${event.type}`, ok: true });
+  if (LEAD_SOURCE_NUMBER && sender && sender !== toE164(LEAD_SOURCE_NUMBER)) {
+    return logActivity({ ...base, result: "Ignored: not from the lead source number", ok: true });
+  }
+
+  const parsed = parseLead(String(rawText));
+  if (!parsed) return logActivity({ ...base, result: "Ignored: no Name and Phone lines found", ok: !LEAD_SOURCE_NUMBER || sender !== toE164(LEAD_SOURCE_NUMBER) });
 
   // Same person again within 24h: don't create a duplicate or text them twice.
   const dayAgo = Date.now() - 24 * 60 * 60 * 1000;
   if (leads.some((l) => l.phone === parsed.phone && Date.parse(l.createdAt) > dayAgo)) {
-    console.log(`[lead] ${parsed.name} ${parsed.phone} -> duplicate within 24h, skipped`);
-    return;
+    return logActivity({ ...base, result: `Skipped: ${parsed.name} already came in within 24h`, ok: true });
   }
 
   const lead = newLead(parsed, "auto");
@@ -207,7 +225,7 @@ app.post("/webhooks/quo", express.raw({ type: "application/json" }), async (req,
   save();
   await textLead(lead);
   save();
-  console.log(`[lead] ${lead.name} ${lead.phone} -> ${lead.text.status}`);
+  logActivity({ ...base, result: lead.text.status === "sent" ? `Lead saved: ${lead.name}, intro text sent` : `Lead saved: ${lead.name}, but the text failed (${lead.text.error})`, ok: lead.text.status === "sent" });
 });
 
 // ----- dashboard login -----
@@ -276,7 +294,7 @@ function findSigningKey(obj) {
   return found;
 }
 const escHtml = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-const ago = (iso) => { if (!iso) return null; const m = Math.round((Date.now() - Date.parse(iso)) / 60000); return m < 1 ? "just now" : m < 60 ? `${m} min ago` : `${Math.round(m / 60)} h ago`; };
+const ago = (iso) => { if (!iso) return null; const m = Math.round((Date.now() - Date.parse(iso)) / 60000); return m < 1 ? "just now" : m < 60 ? `${m} min ago` : m < 2880 ? `${Math.round(m / 60)} h ago` : `${Math.round(m / 1440)} days ago`; };
 
 function setupPage({ numbers = [], msg = "", err = "" }) {
   const connected = phoneNumberId() && webhookKey();
@@ -326,6 +344,11 @@ m.addEventListener("input",up);up();
 </script>
 <h2 style="font-size:16px;margin:22px 0 4px">Quo line</h2><p>The line your leads come in on.</p>
 <div class="card">${lines || "No Quo lines found."}</div>
+<h2 style="font-size:16px;margin:22px 0 4px">Recent activity</h2><p>Every message Quo sent to the app, newest first.</p>
+<div class="card">${activity.length ? activity.slice(0, 25).map((e) => `<div style="padding:9px 0;border-top:1px solid #f1f5f9">
+  <div style="display:flex;justify-content:space-between;gap:8px"><b style="color:${e.ok ? "#0f172a" : "#b42318"};font-size:14px">${escHtml(e.result)}</b><span style="color:#64748b;font-size:12px;white-space:nowrap">${escHtml(ago(e.at) || "")}</span></div>
+  ${e.from ? `<div style="color:#64748b;font-size:13px">From ${escHtml(e.from)}</div>` : ""}
+  ${e.text ? `<div style="color:#475569;font-size:13px;white-space:pre-wrap;word-break:break-word">${escHtml(e.text)}</div>` : ""}</div>`).join("") : "Nothing yet. Messages that reach the app from Quo will show up here."}</div>
 <p><a href="/">← Back to leads</a></p></main></html>`;
 }
 
