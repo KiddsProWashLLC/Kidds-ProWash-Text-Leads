@@ -42,7 +42,7 @@ function saveConfig() {
 }
 
 export const STAGES = ["new", "contacted", "quoted", "won", "lost", "bad_fit"];
-export const SERVICES = ["House wash", "Driveway / concrete", "Roof", "Deck / fence", "Gutters", "Windows", "Commercial", "Other"];
+export const SERVICES = ["House wash", "Driveway / concrete", "Roof", "Deck / fence", "Gutters", "Windows", "Lights", "Commercial", "Other"];
 export const LOST_REASONS = ["Price too high", "Went with someone else", "Stopped responding", "Not ready yet", "Outside service area", "Other"];
 
 // ---------- lead parsing ----------
@@ -57,6 +57,7 @@ export function toE164(raw) {
 export function guessService(text = "") {
   const t = text.toLowerCase();
   if (/commercial|storefront|parking lot|business|restaurant|apartment/.test(t)) return "Commercial";
+  if (/govee|christmas light|holiday light|permanent light|lights? install|led light|\blights\b/.test(t)) return "Lights";
   if (/roof|shingle/.test(t)) return "Roof";
   if (/gutter/.test(t)) return "Gutters";
   if (/window/.test(t)) return "Windows";
@@ -66,7 +67,18 @@ export function guessService(text = "") {
   return "Other";
 }
 
+// Layout 1 (labeled):          Layout 2 (unlabeled):
+//   Name: Victor Teasley          NEW LEAD:
+//   Phone: +1 404-602-2399        Juan wants 200ft of lights installed...
+//   Address: 1332 Elmswood...     Give them a call to set up the estimate.
+//   <what they want>              303 Lane Drive, Winder, GA 30680
+//                                 Juan Madiedo
+//                                 (678) 227-1234
 export function parseLead(text) {
+  return parseLabeled(text) || parseUnlabeled(text);
+}
+
+function parseLabeled(text) {
   const field = (label) => {
     const m = text.match(new RegExp(`^\\s*${label}\\s*:\\s*(.+)$`, "im"));
     return m ? m[1].trim() : null;
@@ -74,10 +86,47 @@ export function parseLead(text) {
   const name = field("Name");
   const phone = toE164(field("Phone"));
   if (!name || !phone) return null;
-
   const address = field("Address");
   const after = text.split(/^\s*Address\s*:.*$/im)[1];
   const request = after ? after.trim() : null;
+  return finish({ name, phone, address, request });
+}
+
+const PHONE_LINE = /^\+?1?[\s.-]*\(?\d{3}\)?[\s.-]*\d{3}[\s.-]*\d{4}$/;
+const ADDRESS_LINE = /^\d+\s+\S.*|.*\b[A-Z]{2}\s+\d{5}(-\d{4})?\b.*/;
+const HEADER_LINE = /^(new\s+)?lead\s*[:!.-]*\s*$/i;
+const INSTRUCTION_LINE = /^(give them a call|call them|please call|reply|respond)\b/i;
+
+function parseUnlabeled(text) {
+  const lines = String(text).split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+  // Must look like a lead notification, not a customer chatting.
+  if (!lines.length || !/\b(new\s+)?lead\b/i.test(lines[0])) return null;
+  const phoneIdx = lines.map((l, i) => (PHONE_LINE.test(l) && toE164(l) ? i : -1)).filter((i) => i >= 0).pop();
+  if (phoneIdx === undefined) return null;
+  const phone = toE164(lines[phoneIdx]);
+
+  // Name: the closest line above the phone that is just a few words with no digits.
+  let nameIdx = -1;
+  for (let i = phoneIdx - 1; i >= 0; i--) {
+    const l = lines[i];
+    if (!/\d/.test(l) && /^[\p{L}'.\- ]+$/u.test(l) && l.split(/\s+/).length <= 5 && !HEADER_LINE.test(l)) { nameIdx = i; break; }
+  }
+  if (nameIdx === -1) return null;
+  const name = lines[nameIdx];
+
+  let addressIdx = -1;
+  for (let i = 0; i < lines.length; i++) {
+    if (i !== phoneIdx && i !== nameIdx && ADDRESS_LINE.test(lines[i]) && /\d/.test(lines[i])) addressIdx = i;
+  }
+  const address = addressIdx >= 0 ? lines[addressIdx] : null;
+  const request = lines
+    .filter((l, i) => i !== phoneIdx && i !== nameIdx && i !== addressIdx && !HEADER_LINE.test(l) && !INSTRUCTION_LINE.test(l))
+    .map((l) => l.replace(/^(new\s+)?lead\s*:\s*/i, ""))
+    .join("\n").trim() || null;
+  return finish({ name, phone, address, request });
+}
+
+function finish({ name, phone, address, request }) {
   const firstName = name.split(/\s+/)[0];
   return { name, firstName, phone, address, request, service: guessService(request || "") };
 }
