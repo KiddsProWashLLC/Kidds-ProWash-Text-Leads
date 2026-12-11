@@ -9,7 +9,7 @@
   --bg:#f4f7fb; --card:#fff; --ink:#0f172a; --ink2:#334155; --muted:#64748b; --line:#e2e8f0; --soft:#f1f5f9;
   --brand:#0b6bcb; --brand-soft:#e7f0fb;
   --good:#16a34a; --good-soft:#e8f7ee; --bad:#dc2626; --bad-soft:#fdecec; --warn:#d97706; --warn-soft:#fef3e2;
-  --s-new:#0b6bcb; --s-contacted:#7c3aed; --s-quoted:#d97706; --s-won:#16a34a; --s-lost:#dc2626; --s-bad_fit:#94a3b8;
+  --s-new:#0b6bcb; --s-contacted:#7c3aed; --s-quoted:#d97706; --s-follow_up:#0d9488; --s-won:#16a34a; --s-lost:#dc2626; --s-bad_fit:#94a3b8;
   --c-rev:#0b6bcb; --c-cost:#f59e0b; --c-net:#16a34a; --c-leads:#9ec5ee;
 }
 *{box-sizing:border-box}
@@ -278,6 +278,7 @@ dialog::backdrop{background:rgba(15,23,42,.45)}
     <label id="wonWrap">Job price ($)<input name="wonAmount" inputmode="decimal" placeholder="0"></label>
   </div>
   <label id="closedWrap">Closed on<input name="closedAt" type="date"></label>
+  <label id="followWrap">Follow up on<input name="followUpAt" type="date"></label>
   <label id="lostWrap">Why we lost it<select name="lostReason" id="edLost"></select></label>
   <div class="earn hide" id="edEarn"></div>
   <label>Notes<textarea name="notes" placeholder="Anything worth remembering"></textarea></label>
@@ -295,11 +296,12 @@ const STAGE = {
   new:{label:"New",color:"var(--s-new)",bg:"#e7f0fb"},
   contacted:{label:"Contacted",color:"var(--s-contacted)",bg:"#f1ebfe"},
   quoted:{label:"Estimate sent",color:"var(--s-quoted)",bg:"#fef3e2"},
+  follow_up:{label:"Follow up",color:"var(--s-follow_up)",bg:"#e6f6f4"},
   won:{label:"Won",color:"var(--s-won)",bg:"#e8f7ee"},
   lost:{label:"Lost",color:"var(--s-lost)",bg:"#fdecec"},
   bad_fit:{label:"Not a good fit",color:"#64748b",bg:"#f1f5f9"},
 };
-const OPEN = ["new","contacted","quoted"];
+const OPEN = ["new","contacted","quoted","follow_up"];
 const S = { leads:[], stages:[], services:[], lostReasons:[], weeks:[], pay:{leadFee:5,rate:12}, view:"overview",
   lFilter:"all", lShown:50, weeksShown:12, editing:null, draftStage:"new" };
 const $ = (s) => document.querySelector(s);
@@ -559,18 +561,27 @@ function followUp(l){
   if (l.stage === "new" && age > 4*HOUR) return `New with no update ${since(at)}`;
   if (l.stage === "contacted" && age > 2*DAY) return `Contacted, no estimate yet ${since(at)}`;
   if (l.stage === "quoted" && age > 3*DAY) return `Estimate sent, no decision ${since(at)}`;
+  if (l.stage === "follow_up") {
+    if (l.followUpAt) {
+      const due = sod(l.followUpAt), today = sod(new Date());
+      if (due > today) return null;
+      return +due === +today ? "Follow up today" : `Follow-up was due ${fmtD(due)}`;
+    }
+    if (age > 3*DAY) return `Follow up, no date set ${since(at)}`;
+  }
   return null;
 }
 function renderAttention(){
-  const items = S.leads.map(l => [l, followUp(l)]).filter(x => x[1]).sort((a,b) => Date.parse(a[0].stageChangedAt||a[0].createdAt) - Date.parse(b[0].stageChangedAt||b[0].createdAt));
+  const key = (l) => l.stage === "follow_up" ? [0, Date.parse(l.followUpAt || l.stageChangedAt)] : [1, Date.parse(l.stageChangedAt || l.createdAt)];
+  const items = S.leads.map(l => [l, followUp(l)]).filter(x => x[1]).sort((a,b) => { const x = key(a[0]), y = key(b[0]); return x[0] - y[0] || x[1] - y[1]; });
   $("#attCard").classList.toggle("hide", !items.length);
-  $("#attCount").textContent = items.length ? `${items.length} · oldest first` : "";
+  $("#attCount").textContent = items.length ? `${items.length} · scheduled follow-ups first, then oldest` : "";
   $("#attention").innerHTML = items.slice(0, 8).map(([l,why]) => `<button class="att-item" data-id="${l.id}"><span><b>${esc(l.name)}</b> <span style="color:var(--muted)">· ${esc(l.service)}</span><br><span class="why">${esc(why)}</span></span>${pill(l.stage)}</button>`).join("")
     + (items.length > 8 ? `<a href="#leads" class="ghost" data-filter="open">See all ${items.length} →</a>` : "");
 }
 
 // ---------- leads view ----------
-const L_CHIPS = [["all","All"],["open","Open"],["new","New"],["contacted","Contacted"],["quoted","Estimate sent"],["won","Won"],["lost","Lost"],["bad_fit","Not a fit"]];
+const L_CHIPS = [["all","All"],["open","Open"],["new","New"],["contacted","Contacted"],["quoted","Estimate sent"],["follow_up","Follow up"],["won","Won"],["lost","Lost"],["bad_fit","Not a fit"]];
 function leadMatches(l, f){
   if (f === "all") return true;
   if (f === "open") return OPEN.includes(l.stage);
@@ -605,7 +616,7 @@ function renderLeads(){
     const e = earning(l);
     return `<tr class="lead" data-id="${l.id}"><td><div>${fmtD(l.createdAt)}</div><div class="sub">${ago(l.createdAt)}</div></td>
       <td><div class="nm">${esc(l.name)}</div><div class="sub">${esc(fmtPhone(l.phone))}${l.fromLeadGuy ? "" : " · other source"}</div></td>
-      <td>${esc(l.service)}</td><td>${pill(l.stage)}${l.stage==="lost"&&l.lostReason?`<div class="sub">${esc(l.lostReason)}</div>`:""}</td>
+      <td>${esc(l.service)}</td><td>${pill(l.stage)}${l.stage==="lost"&&l.lostReason?`<div class="sub">${esc(l.lostReason)}</div>`:""}${l.stage==="follow_up"&&l.followUpAt?`<div class="sub">on ${fmtD(l.followUpAt)}</div>`:""}</td>
       <td class="r">${l.quote!=null?money(l.quote):"—"}</td><td class="r"><b>${l.stage==="won"?money(l.wonAmount):"—"}</b></td>
       <td>${l.stage==="won"?fmtD(l.closedAt):"—"}</td><td class="r">${e.total?money2(e.total):"—"}</td></tr>`;
   }).join("") : `<tr><td colspan="8" class="empty">${S.leads.length ? "No leads match these filters" : "Leads will show up here as they come in."}</td></tr>`;
@@ -685,8 +696,8 @@ function downloadCsv(name, rows){
 $("#exportLeads").onclick = () => {
   const rows = filteredLeads();
   downloadCsv(`kidds-prowash-leads-${ymdL(new Date())}.csv`, [
-    ["Received","Name","Phone","Address","Service","What they want","Status","Estimate","Job price","Closed on","Lost reason","From lead guy","Lead fee","Commission","Lead guy total","Notes","Intro text"],
-    ...rows.map(l => { const e = earning(l); return [ymdL(l.createdAt), l.name, fmtPhone(l.phone), l.address, l.service, l.request, STAGE[l.stage].label, l.quote, l.stage==="won"?l.wonAmount:"", l.closedAt?ymdL(l.closedAt):"", l.lostReason||"", l.fromLeadGuy?"Yes":"No", e.fee||"", e.commission||"", e.total||"", l.notes, l.text?.status||""]; })]);
+    ["Received","Name","Phone","Address","Service","What they want","Status","Estimate","Job price","Closed on","Follow up on","Lost reason","From lead guy","Lead fee","Commission","Lead guy total","Notes","Intro text"],
+    ...rows.map(l => { const e = earning(l); return [ymdL(l.createdAt), l.name, fmtPhone(l.phone), l.address, l.service, l.request, STAGE[l.stage].label, l.quote, l.stage==="won"?l.wonAmount:"", l.closedAt?ymdL(l.closedAt):"", l.followUpAt?ymdL(l.followUpAt):"", l.lostReason||"", l.fromLeadGuy?"Yes":"No", e.fee||"", e.commission||"", e.total||"", l.notes, l.text?.status||""]; })]);
 };
 $("#exportWeeks").onclick = () => downloadCsv(`kidds-prowash-lead-guy-payouts-${ymdL(new Date())}.csv`, [
   ["Week start","Week end","Pay date","Leads","Lead pay","Jobs closed","Job revenue","Commission","Total","Status","Paid on","Amount paid"],
@@ -706,6 +717,8 @@ function setStage(s){
   $("#edStages").innerHTML = S.stages.map(k => `<button type="button" data-s="${k}" style="${k===s?`background:${STAGE[k].bg};border-color:${STAGE[k].color};color:${STAGE[k].color}`:""}">${STAGE[k].label}</button>`).join("");
   $("#wonWrap").style.visibility = s === "won" ? "visible" : "hidden";
   $("#closedWrap").classList.toggle("hide", s !== "won");
+  $("#followWrap").classList.toggle("hide", s !== "follow_up");
+  if (s === "follow_up" && !form.followUpAt.value) form.followUpAt.value = ymdL(addD(new Date(), 1));
   $("#lostWrap").classList.toggle("hide", s !== "lost");
   if (s === "won" && !form.wonAmount.value && form.quote.value) form.wonAmount.value = form.quote.value;
   if (s === "won" && !form.closedAt.value) form.closedAt.value = ymdL(new Date());
@@ -725,6 +738,7 @@ function openEditor(lead){
     form.phone.value = fmtPhone(lead.phone);
     form.service.value = lead.service; form.quote.value = lead.quote ?? ""; form.wonAmount.value = lead.wonAmount ?? ""; form.lostReason.value = lead.lostReason || "";
     form.closedAt.value = lead.closedAt ? ymdL(lead.closedAt) : "";
+    form.followUpAt.value = lead.followUpAt ? ymdL(lead.followUpAt) : "";
     form.fromLeadGuy.checked = !!lead.fromLeadGuy;
     const d = String(lead.phone||"").replace(/\D/g,"");
     $("#edQuick").innerHTML = (d ? `<a href="tel:+${d}">Call</a><a href="sms:+${d}">Text</a>` : "") + (lead.address ? `<a target="_blank" rel="noopener" href="https://maps.google.com/?q=${encodeURIComponent(lead.address)}">Map</a>` : "");
@@ -748,6 +762,7 @@ form.addEventListener("submit", async (e) => {
   body.stage = S.draftStage; body.sendText = form.sendText.checked; body.fromLeadGuy = form.fromLeadGuy.checked;
   if (!body.lostReason) body.lostReason = null;
   if (S.draftStage !== "won") delete body.closedAt;
+  if (S.draftStage !== "follow_up") delete body.followUpAt;
   const lead = S.editing;
   $("#edSave").disabled = true;
   try {

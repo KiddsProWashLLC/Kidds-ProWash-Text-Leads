@@ -46,7 +46,7 @@ function saveConfig() {
   fs.renameSync(CONFIG_FILE + ".tmp", CONFIG_FILE);
 }
 
-export const STAGES = ["new", "contacted", "quoted", "won", "lost", "bad_fit"];
+export const STAGES = ["new", "contacted", "quoted", "follow_up", "won", "lost", "bad_fit"];
 export const SERVICES = ["House wash", "Driveway / concrete", "Roof", "Deck / fence", "Gutters", "Windows", "Lights", "Commercial", "Other"];
 export const LOST_REASONS = ["Price too high", "Went with someone else", "Stopped responding", "Not ready yet", "Outside service area", "Other"];
 
@@ -190,6 +190,7 @@ function newLead(fields, source) {
     text: null,
     stage, stageChangedAt: now,
     closedAt: stage === "won" ? (dateToIso(fields.closedAt) || now) : null,
+    followUpAt: stage === "follow_up" ? dateToIso(fields.followUpAt) : null,
     fromLeadGuy: source === "auto" ? true : !!fields.fromLeadGuy,
     quote: num(fields.quote), wonAmount: num(fields.wonAmount),
     lostReason: LOST_REASONS.includes(fields.lostReason) ? fields.lostReason : null, notes: fields.notes || "",
@@ -430,7 +431,7 @@ app.delete("/api/payouts/:weekStart", requireAuth, (req, res) => {
 });
 
 // ----- lead guy's own page -----
-const PARTNER_STATUS = { won: "Closed", lost: "Not closed", bad_fit: "Not a good fit", new: "In progress", contacted: "In progress", quoted: "In progress" };
+const PARTNER_STATUS = { won: "Closed", lost: "Not closed", bad_fit: "Not a good fit", new: "In progress", contacted: "In progress", quoted: "In progress", follow_up: "In progress" };
 app.get("/partner", requirePartner, (req, res) => res.sendFile(path.join(__dirname, "public", "partner.html")));
 app.get("/api/partner", requirePartner, (req, res) => {
   const pay = paySettings();
@@ -613,6 +614,8 @@ app.patch("/api/leads/:id", requireAuth, express.json(), (req, res) => {
     if (iso && (!lead.closedAt || ymd(lead.closedAt) !== b.closedAt)) lead.closedAt = iso;
   }
   if ("fromLeadGuy" in b) lead.fromLeadGuy = !!b.fromLeadGuy;
+  if ("followUpAt" in b) lead.followUpAt = dateToIso(b.followUpAt);
+  if (lead.stage !== "follow_up") lead.followUpAt = null;
   if ("service" in b && SERVICES.includes(b.service)) lead.service = b.service;
   if ("quote" in b) lead.quote = num(b.quote);
   if ("wonAmount" in b) lead.wonAmount = num(b.wonAmount);
