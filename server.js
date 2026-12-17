@@ -40,6 +40,11 @@ try { quoConfig = JSON.parse(fs.readFileSync(CONFIG_FILE, "utf8")); } catch {}
 const phoneNumberId = () => QUO_PHONE_NUMBER_ID || quoConfig.phoneNumberId;
 const webhookKey = () => QUO_WEBHOOK_KEY || quoConfig.webhookKey;
 const messageTemplate = () => quoConfig.messageTemplate || DEFAULT_MESSAGE;
+// Numbers that text us leads. Set on the Settings page; LEAD_SOURCE_NUMBER is the starting value.
+// Empty list = accept leads from any number.
+const leadSources = () => Array.isArray(quoConfig.leadSources)
+  ? quoConfig.leadSources
+  : (LEAD_SOURCE_NUMBER && toE164(LEAD_SOURCE_NUMBER) ? [toE164(LEAD_SOURCE_NUMBER)] : []);
 const paySettings = () => ({ ...DEFAULT_PAY, ...(quoConfig.pay || {}) });
 function saveConfig() {
   fs.writeFileSync(CONFIG_FILE + ".tmp", JSON.stringify(quoConfig, null, 2));
@@ -286,12 +291,13 @@ app.post("/webhooks/quo", express.raw({ type: "*/*" }), async (req, res) => {
   const base = { from: sender || senderOf(event) || "unknown", text: String(rawText).slice(0, 160) };
 
   if (event.type !== "message.received") return logActivity({ ...base, result: `Ignored: event type ${event.type}`, ok: true });
-  if (LEAD_SOURCE_NUMBER && sender && sender !== toE164(LEAD_SOURCE_NUMBER)) {
+  const sources = leadSources();
+  if (sources.length && sender && !sources.includes(sender)) {
     return logActivity({ ...base, result: "Ignored: not from the lead source number", ok: true });
   }
 
   const parsed = parseLead(String(rawText));
-  if (!parsed) return logActivity({ ...base, result: "Ignored: no Name and Phone lines found", ok: !LEAD_SOURCE_NUMBER || sender !== toE164(LEAD_SOURCE_NUMBER) });
+  if (!parsed) return logActivity({ ...base, result: "Ignored: no Name and Phone lines found", ok: !sources.includes(sender) });
 
   // Same person again within 24h: don't create a duplicate or text them twice.
   const dayAgo = Date.now() - 24 * 60 * 60 * 1000;
@@ -474,6 +480,7 @@ function findSigningKey(obj) {
   })(obj);
   return found;
 }
+const fmtUS = (e) => { const d = String(e || "").replace(/\D/g, "").slice(-10); return d.length === 10 ? `(${d.slice(0, 3)}) ${d.slice(3, 6)}-${d.slice(6)}` : String(e || ""); };
 const escHtml = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const ago = (iso) => { if (!iso) return null; const m = Math.round((Date.now() - Date.parse(iso)) / 60000); return m < 1 ? "just now" : m < 60 ? `${m} min ago` : m < 2880 ? `${Math.round(m / 60)} h ago` : `${Math.round(m / 1440)} days ago`; };
 
@@ -503,9 +510,14 @@ ${msg ? `<div class="card ok">${msg}</div>` : ""}${err ? `<div class="card bad">
   <div class="st"><span>Status</span><b style="color:${connected ? "#16a34a" : "#b45309"}">${connected ? "Connected" : "Not connected yet"}</b></div>
   ${connected ? `<div class="st"><span>Line</span><span>${escHtml(current ? `${current.name} ${current.formattedNumber || ""}` : quoConfig.phoneNumber || phoneNumberId())}</span></div>` : ""}
   <div class="st"><span>Last message from Quo</span><span>${ago(webhookStatus.lastReceivedAt) || "none yet"}</span></div>
-  <div class="st"><span>Lead source number</span><span>${escHtml(LEAD_SOURCE_NUMBER || "not set (any sender)")}</span></div>
+  <div class="st"><span>Lead source numbers</span><span style="text-align:right">${leadSources().length ? leadSources().map((n) => escHtml(fmtUS(n))).join("<br>") : "any number"}</span></div>
   ${connected && quoConfig.webhookId ? `<form method="post" action="/setup/test" style="margin-top:10px"><button class="btn2">Send a test from Quo</button></form>` : ""}
 </div>
+<h2 style="font-size:16px;margin:22px 0 4px">Lead source numbers</h2><p>Only texts from these numbers are read as new leads. Put each number on its own line. Leave it empty to accept leads from any number.</p>
+<form method="post" action="/setup/lead-sources" class="card">
+  <textarea name="numbers" rows="3" inputmode="tel" style="width:100%;box-sizing:border-box;padding:10px 12px;border:1px solid #cbd5e1;border-radius:9px;font:inherit;font-size:16px" placeholder="(540) 739-7886">${escHtml(leadSources().map(fmtUS).join("\n"))}</textarea>
+  <div style="display:flex;justify-content:flex-end;margin-top:10px"><button type="submit">Save numbers</button></div>
+</form>
 <h2 style="font-size:16px;margin:22px 0 4px">Intro text</h2><p>Sent to every new lead the moment they come in. <b>{firstName}</b> becomes their first name.</p>
 <form method="post" action="/setup/message" class="card">
   <textarea name="message" id="msg" maxlength="480" rows="4" style="width:100%;box-sizing:border-box;padding:10px 12px;border:1px solid #cbd5e1;border-radius:9px;font:inherit;font-size:16px;resize:vertical">${escHtml(messageTemplate())}</textarea>
@@ -537,7 +549,7 @@ app.get("/setup", requireAuth, async (req, res) => {
   if (!QUO_API_KEY) return res.send(setupPage({ err: "QUO_API_KEY isn't set in Render's Environment settings yet." }));
   const r = await quo("GET", "/phone-numbers");
   const numbers = r.json?.data || [];
-  const msg = req.query.saved ? "Intro text saved. New leads will get this version." : req.query.ok ? "Connected. New leads will now get the intro text automatically."
+  const msg = req.query.sources ? "Lead source numbers saved. They apply to the next text that comes in." : req.query.saved ? "Intro text saved. New leads will get this version." : req.query.ok ? "Connected. New leads will now get the intro text automatically."
     : req.query.tested ? "Test sent. Refresh in a few seconds: “Last message from Quo” should say just now." : "";
   res.send(setupPage({ numbers, msg, err: r.ok ? "" : `Quo said ${r.status}: ${escHtml(r.json?.message || r.text.slice(0, 200))}. Check QUO_API_KEY.` }));
 });
@@ -568,6 +580,18 @@ app.post("/setup/connect", requireAuth, express.urlencoded({ extended: false }),
   };
   saveConfig();
   res.redirect("/setup?ok=1");
+});
+
+app.post("/setup/lead-sources", requireAuth, express.urlencoded({ extended: false }), async (req, res) => {
+  const raw = String(req.body.numbers || "").split(/[\n,;]+/).map((x) => x.trim()).filter(Boolean);
+  const bad = raw.filter((x) => !toE164(x));
+  if (bad.length) {
+    const numbers = (await quo("GET", "/phone-numbers")).json?.data || [];
+    return res.send(setupPage({ numbers, err: `These don't look like US phone numbers: ${escHtml(bad.join(", "))}. Nothing was changed.` }));
+  }
+  quoConfig.leadSources = [...new Set(raw.map(toE164))];
+  saveConfig();
+  res.redirect("/setup?sources=1");
 });
 
 app.post("/setup/message", requireAuth, express.urlencoded({ extended: false }), async (req, res) => {
