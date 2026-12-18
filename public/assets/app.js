@@ -76,10 +76,11 @@ const fuState = (l) => {
   const d = etYmd(l.followUpAt), t = etYmd(new Date());
   return d < t ? "overdue" : d === t ? "today" : "upcoming";
 };
-const replied = (l) => l.stage === "follow_up" && l.seq?.status === "replied";
+const replied = (l) => ["follow_up", "quoted"].includes(l.stage) && l.seq?.status === "replied";
+const KIND_TITLE = { estimate: "Estimate follow-up texts", followup: "Follow-up texts" };
 function seqPill(l) {
   const q = l.seq; if (!q) return "";
-  if (q.status === "active") return `<span class="pill info">Texts scheduled</span>`;
+  if (q.status === "active") return `<span class="pill info">${q.kind === "estimate" ? "Estimate texts" : "Texts"} scheduled</span>`;
   if (q.status === "replied") return `<span class="pill ok">Replied</span>`;
   if (q.status === "done") return `<span class="pill idle">No reply after ${q.sent.filter((x) => x.status === "sent").length} texts</span>`;
   return `<span class="pill idle">Texts stopped</span>`;
@@ -623,7 +624,7 @@ function viewFollowups() {
   q.addEventListener("input", () => { F.q = q.value.trim(); $("#fQx").classList.toggle("hide", !q.value); draw(); });
   $("#fQx").addEventListener("click", () => { q.value = ""; F.q = ""; $("#fQx").classList.add("hide"); draw(); q.focus(); });
   const draw = () => {
-    const base = S.data.leads.filter((l) => l.stage === "follow_up" && leadPass(l, { ...leadsState(), q: F.q, status: [], service: [], lost: [], fu: [], source: "", closed: null, p: { k: "all", off: 0 } }, true));
+    const base = S.data.leads.filter((l) => (l.stage === "follow_up" || replied(l)) && leadPass(l, { ...leadsState(), q: F.q, status: [], service: [], lost: [], fu: [], source: "", closed: null, p: { k: "all", off: 0 } }, true));
     const cnt = (k) => base.filter((l) => fuState(l) === k).length;
     const chips = [["all", "All", base.length, ""], ["replied", "Replied", base.filter(replied).length, "bad"], ["overdue", "Overdue", cnt("overdue"), "bad"], ["today", "Today", cnt("today"), "warn"], ["upcoming", "Upcoming", cnt("upcoming"), ""], ["none", "No date", cnt("none"), ""]];
     $("#fChips").innerHTML = chips.map(([k, t, n, tone]) => `<button class="chip" type="button" data-f="${k}" aria-pressed="${F.f === k}">${t}<span class="n ${n ? tone : ""}">${n}</span></button>`).join("");
@@ -863,48 +864,66 @@ function setText() {
   });
 }
 function setFollowups() {
-  const T = S.settings, F = T.followups;
-  let enabled = F.enabled, steps = F.steps.map((x) => ({ ...x })), lastFocus = 0;
+  $("#setBody").innerHTML = `<div class="stack"><div id="seqEst"></div><div id="seqFu"></div></div>`;
+  seqCard("estimate", $("#seqEst"));
+  seqCard("followup", $("#seqFu"));
+}
+function seqCard(kind, host) {
+  const T = S.settings, F = kind === "estimate" ? T.estimateFollowups : T.followups, est = kind === "estimate";
+  let enabled = F.enabled, steps = F.steps.map((x) => ({ ...x })), after = F.afterNoReply, inDays = F.followUpInDays, lastFocus = 0;
   const hr = (h) => new Date(2000, 0, 1, h).toLocaleTimeString("en-US", { hour: "numeric" });
-  const dirty = () => enabled !== F.enabled || JSON.stringify(steps) !== JSON.stringify(F.steps);
+  const fu = T.followups;
+  const dirty = () => enabled !== F.enabled || JSON.stringify(steps) !== JSON.stringify(F.steps) || (est && (after !== F.afterNoReply || +inDays !== +F.followUpInDays));
+  const id = (x) => `${kind}-${x}`;
   const draw = () => {
-    $("#setBody").innerHTML = `<section class="card">
-      <div class="card-h"><h2>Follow-up texts</h2><span class="meta">for leads marked Follow up</span>
-        <span class="r"><div class="seg" role="group" aria-label="Follow-up texts"><button type="button" data-en="1" aria-pressed="${enabled}">On</button><button type="button" data-en="0" aria-pressed="${!enabled}">Off</button></div></span></div>
+    host.innerHTML = `<section class="card">
+      <div class="card-h"><h2>${est ? "Estimate follow-ups" : "Follow-up texts"}</h2><span class="meta">${est ? "for leads marked Estimate sent" : "for leads marked Follow up"}</span>
+        <span class="r"><div class="seg" role="group" aria-label="${est ? "Estimate follow-ups" : "Follow-up texts"}"><button type="button" data-en="1" aria-pressed="${enabled}">On</button><button type="button" data-en="0" aria-pressed="${!enabled}">Off</button></div></span></div>
       <div class="card-b" style="display:grid;gap:16px">
-        <p class="help" style="margin:0">When a lead is marked <b style="color:var(--ink)">Follow up</b>, these go out from ${T.fromLine ? `<b style="color:var(--ink)">${esc(T.fromLine)}</b>` : "your Quo line"}, starting on the follow-up date around ${hr(F.sendHour)} and only between ${hr(F.startHour)} and ${hr(F.endHour)} Eastern. They stop the moment the customer replies, someone texts them from Quo, or the lead's status changes.</p>
+        <p class="help" style="margin:0">${est
+          ? `When a lead is marked <b style="color:var(--ink)">Estimate sent</b> and nothing happens, these go out from ${T.fromLine ? `<b style="color:var(--ink)">${esc(T.fromLine)}</b>` : "your Quo line"}, counted from the day it was marked.`
+          : `When a lead is marked <b style="color:var(--ink)">Follow up</b>, these go out from ${T.fromLine ? `<b style="color:var(--ink)">${esc(T.fromLine)}</b>` : "your Quo line"}, starting on the follow-up date.`}
+          Around ${hr(fu.sendHour)}, only between ${hr(fu.startHour)} and ${hr(fu.endHour)} Eastern. They stop the moment the customer replies or the lead's status changes, and wait a day if someone texted them in Quo.</p>
         <div class="field"><span class="lab">Tap to insert</span><div class="insert">${["first_name", "service", "company"].map((f) => `<button type="button" data-ins="{${f}}">${ic("plus")}{${f}}</button>`).join("")}</div></div>
         ${steps.map((st, i) => `<div class="field" style="gap:8px;padding-top:${i ? 16 : 0}px;border-top:${i ? "1px solid var(--line-soft)" : "0"}">
-          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><label for="fu${i}" style="font:600 14px Inter,sans-serif;color:var(--ink)">Text ${i + 1}</label>
-            ${i === 0 ? `<span class="help">on the follow-up date</span>` : `<span class="help">sent</span><span class="box" style="min-height:32px;width:74px;padding:0 8px"><input data-day="${i}" inputmode="numeric" value="${st.day}" aria-label="Days after the follow-up date for text ${i + 1}" style="height:30px;text-align:center"></span><span class="help">days after the follow-up date</span>`}
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><label for="${id("t" + i)}" style="font:600 14px Inter,sans-serif;color:var(--ink)">Text ${i + 1}</label>
+            ${!est && i === 0 ? `<span class="help">on the follow-up date</span>` : `<span class="help">sent</span><span class="box" style="min-height:32px;width:74px;padding:0 8px"><input data-day="${i}" inputmode="numeric" value="${st.day}" aria-label="Days for text ${i + 1}" style="height:30px;text-align:center"></span><span class="help">${est ? "days after it's marked Estimate sent" : "days after the follow-up date"}</span>`}
             <span style="flex:1"></span>${steps.length > 1 ? `<button type="button" class="btn sm ghost" data-del="${i}" aria-label="Remove text ${i + 1}">${ic("trash")}</button>` : ""}</div>
-          <textarea id="fu${i}" class="inp" data-i="${i}" maxlength="480" rows="3">${esc(st.text)}</textarea>
+          <textarea id="${id("t" + i)}" class="inp" data-i="${i}" maxlength="480" rows="3">${esc(st.text)}</textarea>
           <div class="phone"><div class="bubble">${esc(fillTemplate(st.text, SAMPLE, T.company))}</div></div></div>`).join("")}
-        ${steps.length < 3 ? `<div><button type="button" class="btn" id="fuAdd">${ic("plus")}Add a text</button></div>` : ""}
+        ${steps.length < 3 ? `<div><button type="button" class="btn" data-add>${ic("plus")}Add a text</button></div>` : ""}
+        ${est ? `<div class="field" style="padding-top:16px;border-top:1px solid var(--line-soft)"><span class="lab">If they never reply</span>
+          <div class="opts"><button type="button" class="opt" data-after="follow_up" aria-pressed="${after === "follow_up"}">Move to Follow up</button><button type="button" class="opt" data-after="stay" aria-pressed="${after === "stay"}">Leave in Estimate sent</button></div>
+          ${after === "follow_up" ? `<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><span class="help">with a follow-up date</span><span class="box" style="min-height:32px;width:74px;padding:0 8px"><input id="${id("in")}" inputmode="numeric" value="${inDays}" aria-label="Days until the follow-up date" style="height:30px;text-align:center"></span><span class="help">days later. Your follow-up texts then take over on that date.</span></div>` : `<span class="help">The lead stays in Estimate sent, marked "No reply", for your VA to call.</span>`}</div>` : ""}
       </div>
-      <div class="card-f savebar"><button class="btn" id="fuReset" ${F.custom ? "" : "disabled"}>Reset to suggested</button><button class="btn primary" id="fuSave" ${dirty() ? "" : "disabled"}>Save</button></div></section>`;
-    $$("[data-en]").forEach((b) => b.addEventListener("click", () => { enabled = b.dataset.en === "1"; draw(); }));
-    $$("textarea[data-i]").forEach((t) => {
+      <div class="card-f"><button class="btn" data-reset ${F.custom ? "" : "disabled"}>Reset to suggested</button><button class="btn primary" data-save ${dirty() ? "" : "disabled"}>Save</button></div></section>`;
+    const save = $("[data-save]", host);
+    const upd = () => { save.disabled = !dirty(); };
+    $$("[data-en]", host).forEach((b) => b.addEventListener("click", () => { enabled = b.dataset.en === "1"; draw(); }));
+    $$("[data-after]", host).forEach((b) => b.addEventListener("click", () => { after = b.dataset.after; draw(); }));
+    $(`#${id("in")}`)?.addEventListener("input", (e) => { inDays = Number(e.target.value.replace(/\D/g, "")) || 0; upd(); });
+    $$("textarea[data-i]", host).forEach((t) => {
       t.addEventListener("focus", () => { lastFocus = +t.dataset.i; });
-      t.addEventListener("input", () => { steps[+t.dataset.i].text = t.value; t.parentElement.querySelector(".bubble").textContent = fillTemplate(t.value, SAMPLE, T.company) || " "; $("#fuSave").disabled = !dirty(); });
+      t.addEventListener("input", () => { steps[+t.dataset.i].text = t.value; t.parentElement.querySelector(".bubble").textContent = fillTemplate(t.value, SAMPLE, T.company) || " "; upd(); });
     });
-    $$("[data-day]").forEach((d) => d.addEventListener("input", () => { steps[+d.dataset.day].day = Number(d.value.replace(/\D/g, "")) || 0; $("#fuSave").disabled = !dirty(); }));
-    $$("[data-ins]").forEach((b) => b.addEventListener("click", () => {
-      const t = $(`#fu${lastFocus}`), s0 = t.selectionStart ?? t.value.length, e0 = t.selectionEnd ?? t.value.length, ins = b.dataset.ins;
+    $$("[data-day]", host).forEach((d) => d.addEventListener("input", () => { steps[+d.dataset.day].day = Number(d.value.replace(/\D/g, "")) || 0; upd(); }));
+    $$("[data-ins]", host).forEach((b) => b.addEventListener("click", () => {
+      const t = $(`#${id("t" + lastFocus)}`), s0 = t.selectionStart ?? t.value.length, e0 = t.selectionEnd ?? t.value.length, ins = b.dataset.ins;
       t.value = t.value.slice(0, s0) + ins + t.value.slice(e0); t.focus(); t.setSelectionRange(s0 + ins.length, s0 + ins.length); t.dispatchEvent(new Event("input"));
     }));
-    $$("[data-del]").forEach((b) => b.addEventListener("click", () => { steps.splice(+b.dataset.del, 1); steps[0].day = 0; draw(); }));
-    $("#fuAdd")?.addEventListener("click", () => { steps.push({ day: (steps[steps.length - 1]?.day || 0) + 3, text: "" }); draw(); $(`#fu${steps.length - 1}`).focus(); });
-    $("#fuSave").addEventListener("click", async () => {
-      const prev = { enabled: F.enabled, steps: F.steps };
+    $$("[data-del]", host).forEach((b) => b.addEventListener("click", () => { steps.splice(+b.dataset.del, 1); if (!est) steps[0].day = 0; draw(); }));
+    $("[data-add]", host)?.addEventListener("click", () => { steps.push({ day: (steps[steps.length - 1]?.day || 0) + 3, text: "" }); draw(); $(`#${id("t" + (steps.length - 1))}`).focus(); });
+    save.addEventListener("click", async () => {
+      const prev = { kind, enabled: F.enabled, steps: F.steps, afterNoReply: F.afterNoReply, followUpInDays: F.followUpInDays };
       try {
-        const r = await api("/api/settings/followups", { method: "POST", body: { enabled, steps } });
-        Object.assign(F, r); steps = F.steps.map((x) => ({ ...x })); enabled = F.enabled; draw(); refresh();
-        toast(enabled ? "Follow-up texts saved" : "Follow-up texts are off. Scheduled ones won't go out.", { tone: enabled ? "ok" : "warn", undo: async () => { Object.assign(F, await api("/api/settings/followups", { method: "POST", body: prev })); steps = F.steps.map((x) => ({ ...x })); enabled = F.enabled; draw(); } });
+        const r = await api("/api/settings/followups", { method: "POST", body: { kind, enabled, steps, afterNoReply: after, followUpInDays: inDays } });
+        Object.assign(F, r); steps = F.steps.map((x) => ({ ...x })); enabled = F.enabled; after = F.afterNoReply; inDays = F.followUpInDays; draw(); refresh();
+        const name = est ? "Estimate follow-ups" : "Follow-up texts";
+        toast(enabled ? `${name} saved` : `${name} are off. Scheduled ones won't go out.`, { tone: enabled ? "ok" : "warn", undo: async () => { Object.assign(F, await api("/api/settings/followups", { method: "POST", body: prev })); steps = F.steps.map((x) => ({ ...x })); enabled = F.enabled; after = F.afterNoReply; inDays = F.followUpInDays; draw(); } });
       } catch (e) { toast(e.message, { tone: "bad" }); }
     });
-    $("#fuReset").addEventListener("click", async () => {
-      Object.assign(F, await api("/api/settings/followups", { method: "POST", body: { reset: true } })); steps = F.steps.map((x) => ({ ...x })); draw(); toast("Back to the suggested texts", { tone: "brand" });
+    $("[data-reset]", host).addEventListener("click", async () => {
+      Object.assign(F, await api("/api/settings/followups", { method: "POST", body: { kind, reset: true } })); steps = F.steps.map((x) => ({ ...x })); draw(); toast("Back to the suggested texts", { tone: "brand" });
     });
   };
   draw();
@@ -1016,16 +1035,21 @@ function setActivity() {
 // LEAD DRAWER
 // ====================================================================
 function seqSection(l) {
-  const q = l.seq, on = S.data.followups?.enabled;
+  const q = l.seq, kind = q?.kind || (l.stage === "quoted" ? "estimate" : "followup");
+  const cfg = kind === "estimate" ? S.data.estimate : S.data.followups, on = cfg?.enabled;
+  const canStart = on && l.phone && ((kind === "estimate" && l.stage === "quoted") || (kind === "followup" && l.stage === "follow_up"));
   const sent = (q?.sent || []).filter((x) => x.status === "sent");
+  const earlier = (l.pastSeqs || []).flatMap((p) => (p.sent || []).filter((x) => x.status === "sent"));
   let line = "", btn = "";
-  if (!q) { line = on ? "No follow-up texts for this lead yet." : "Follow-up texts are turned off in Settings."; btn = on && l.phone ? `<button type="button" class="btn sm" data-seq="start">${ic("text")}Start follow-up texts</button>` : ""; }
-  else if (q.status === "active") { line = `Next: ${esc(fmtDT(q.nextAt))} · text ${q.step + 1} of ${S.data.followups?.count || q.step + 1}`; btn = `<button type="button" class="btn sm danger" data-seq="stop">Stop follow-up texts</button>`; }
-  else if (q.status === "replied") { line = `They replied ${esc(fmtDT(q.repliedAt))}. If they go quiet, pick a new follow-up date to start the texts again.`; btn = on && l.stage === "follow_up" && l.phone ? `<button type="button" class="btn sm" data-seq="start">Start again now</button>` : ""; }
-  else if (q.status === "done") { line = `All ${sent.length} texts sent, no reply yet.`; btn = on && l.stage === "follow_up" ? `<button type="button" class="btn sm" data-seq="start">Start again</button>` : ""; }
-  else { line = esc(q.reason || "Stopped."); btn = on && l.stage === "follow_up" && l.phone ? `<button type="button" class="btn sm" data-seq="start">Start again</button>` : ""; }
-  return `<div class="dsec"><h3>Follow-up texts</h3><div class="sms">
-    <div class="smeta" style="font-size:13px;color:var(--ink-2)"><span>${line}</span>${q ? seqPill(l) : ""}</div>
+  if (!q || (q.kind !== kind && q.status !== "active")) { line = on ? "No automatic texts for this lead right now." : `${KIND_TITLE[kind]} are turned off in Settings.`; btn = canStart ? `<button type="button" class="btn sm" data-seq="start">${ic("text")}Start ${kind === "estimate" ? "estimate " : ""}follow-up texts</button>` : ""; }
+  else if (q.status === "active") { line = `Next: ${esc(fmtDT(q.nextAt))} · text ${q.step + 1} of ${cfg?.count || q.step + 1}`; btn = `<button type="button" class="btn sm danger" data-seq="stop">Stop these texts</button>`; }
+  else if (q.status === "replied") { line = `They replied ${esc(fmtDT(q.repliedAt))}.${kind === "followup" ? " If they go quiet, pick a new follow-up date to start the texts again." : " Take it from here in Quo."}`; btn = canStart ? `<button type="button" class="btn sm" data-seq="start">Start again now</button>` : ""; }
+  else if (q.status === "done") { line = `All ${sent.length} texts sent, no reply.`; btn = canStart ? `<button type="button" class="btn sm" data-seq="start">Start again</button>` : ""; }
+  else { line = esc(q.reason || "Stopped."); btn = canStart ? `<button type="button" class="btn sm" data-seq="start">Start again</button>` : ""; }
+  const title = q && (q.kind === kind || q.status === "active") ? KIND_TITLE[q.kind] : KIND_TITLE[kind];
+  return `<div class="dsec"><h3>${title}</h3><div class="sms">
+    <div class="smeta" style="font-size:13px;color:var(--ink-2)"><span>${line}</span>${q && q.kind === kind ? seqPill(l) : ""}</div>
+    ${earlier.length ? `<span class="help">Earlier texts</span>${earlier.map((x) => `<div class="bubble">${esc(x.message)}</div><div class="smeta" style="justify-content:flex-end"><span>${esc(fmtDT(x.at))}</span></div>`).join("")}` : ""}
     ${sent.map((x) => `<div class="bubble">${esc(x.message)}</div><div class="smeta" style="justify-content:flex-end"><span>${esc(fmtDT(x.at))}</span></div>`).join("")}
     ${q?.sent?.some((x) => x.status === "failed") ? `<span class="help" style="color:var(--bad)">${esc(q.sent.find((x) => x.status === "failed").error || "")}</span>` : ""}
     ${btn ? `<div>${btn}</div>` : ""}</div></div>`;
@@ -1048,7 +1072,7 @@ function openLead(id) {
         <div class="field" id="closedWrap"><label for="ldClosed">Closed on</label><input class="inp" type="date" id="ldClosed" max="${etYmd(new Date())}" value="${l?.closedAt ? etYmd(l.closedAt) : etYmd(new Date())}"></div>
         <div class="field full" id="lostWrap"><label for="ldLost">Why we lost it</label><select id="ldLost"><option value="">Pick a reason</option>${D.lostReasons.map((r) => `<option ${l?.lostReason === r ? "selected" : ""}>${esc(r)}</option>`).join("")}</select></div>
       </div>
-      ${!isNew && (l.seq || l.stage === "follow_up") ? seqSection(l) : ""}
+      ${!isNew && (l.seq || l.stage === "follow_up" || l.stage === "quoted") ? seqSection(l) : ""}
       <p class="help hide" id="seqHint" style="margin:-8px 0 0"></p>
       ${!isNew && l.text ? `<div class="dsec"><h3>Instant text</h3><div class="sms"><div class="bubble">${esc(l.text.message || "")}</div><div class="smeta"><span>${esc(fmtDT(l.text.at))}</span><span class="pill ${l.text.status === "sent" ? "ok" : "bad"}">${l.text.status === "sent" ? "Sent" : "Failed"}</span></div>${l.text.status !== "sent" && l.text.error ? `<span class="help" style="color:var(--bad)">${esc(l.text.error)}</span>` : ""}</div></div>` : ""}
       <div class="dsec"><h3>Details</h3><div class="fgrid">
@@ -1075,11 +1099,13 @@ function openLead(id) {
     $("#lostWrap", el).classList.toggle("hide", stage !== "lost");
     if (stage === "won" && !$("#ldPrice", el).value && $("#ldQuote", el).value) $("#ldPrice", el).value = $("#ldQuote", el).value;
     if (stage === "follow_up" && !$("#ldFu", el).value) $("#ldFu", el).value = etYmd(Date.now() + 864e5);
-    const hint = $("#seqHint", el), fon = D.followups?.enabled;
-    const willStart = stage === "follow_up" && (isNew || l.stage !== "follow_up") && fon && ($("#ldPhone", el).value.replace(/\D/g, "").length >= 10);
+    const hint = $("#seqHint", el), fon = D.followups?.enabled, hasPhone = $("#ldPhone", el).value.replace(/\D/g, "").length >= 10;
+    const willStart = stage === "follow_up" && (isNew || l.stage !== "follow_up") && fon && hasPhone;
+    const willEst = stage === "quoted" && (isNew || l.stage !== "quoted") && D.estimate?.enabled && hasPhone;
     const fuVal = $("#ldFu", el).value;
     const willRestart = !willStart && !isNew && stage === "follow_up" && l.stage === "follow_up" && fon && l.seq && l.seq.status !== "active" && fuVal && fuVal !== (l.followUpAt ? etYmd(l.followUpAt) : "");
-    hint.classList.toggle("hide", !willStart && !willRestart);
+    hint.classList.toggle("hide", !willStart && !willRestart && !willEst);
+    if (willEst) hint.textContent = `If they don't reply, ${D.estimate.count} estimate follow-up text${D.estimate.count === 1 ? "" : "s"} go out, the first one ${D.estimate.firstDay} day${D.estimate.firstDay === 1 ? "" : "s"} after you save. They stop as soon as the customer replies.`;
     if (willStart) hint.textContent = `Saving starts ${D.followups.count} follow-up text${D.followups.count === 1 ? "" : "s"} on the follow-up date. They stop as soon as the customer replies.`;
     if (willRestart) hint.textContent = `Saving starts the follow-up texts over on ${fmtD(fromYmd(fuVal))}. They stop again if the customer replies.`;
     const ep = $("#ldEarn", el);

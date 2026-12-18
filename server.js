@@ -165,6 +165,7 @@ function load() {
         fromLeadGuy: l.fromLeadGuy ?? l.source === "auto",
         closedAt: l.stage === "won" ? (l.closedAt || l.stageChangedAt || l.createdAt) : null,
       }))
+      .map((l) => (l.seq && !l.seq.kind ? { ...l, seq: { ...l.seq, kind: "followup" } } : l))
       // A closed date can't be in the future (a phone in another time zone once filled in "tomorrow").
       .map((l) => (l.closedAt && Date.parse(l.closedAt) > Date.now() + 3600e3 ? { ...l, closedAt: l.stageChangedAt && Date.parse(l.stageChangedAt) <= Date.now() ? l.stageChangedAt : new Date().toISOString() } : l));
   } catch { leads = []; }
@@ -258,9 +259,11 @@ async function textLead(lead) {
   }
 }
 
-// ---------- follow-up texts ----------
-// A lead marked Follow up gets up to 3 texts, starting on its follow-up date. They stop the
-// moment the customer replies, someone texts them from Quo, or the lead's status changes.
+// ---------- automatic texts ----------
+// "estimate": a lead marked Estimate sent gets texts a few days later if nothing happens.
+// "followup": a lead marked Follow up gets texts starting on its follow-up date.
+// Both stop the moment the customer replies or the lead's status changes, and wait a day
+// if someone texted the customer from Quo in the last 24 hours.
 export const DEFAULT_FOLLOWUPS = {
   enabled: true, startHour: 9, endHour: 19, sendHour: 10,
   steps: [
@@ -269,7 +272,20 @@ export const DEFAULT_FOLLOWUPS = {
     { day: 5, text: "Hey {first_name}, last check-in from {company}. If now's not a good time, no worries, just reply anytime and we'll get you taken care of." },
   ],
 };
+export const DEFAULT_ESTIMATE = {
+  enabled: true, afterNoReply: "follow_up", followUpInDays: 14,
+  steps: [
+    { day: 2, text: "Hey {first_name}, it's Chase with {company}. Did you get a chance to look over the estimate for your {service}? Happy to answer any questions." },
+    { day: 4, text: "Hi {first_name}, just following up on your {service} estimate. If it looks good, reply here and we'll get you on the schedule." },
+    { day: 7, text: "Hey {first_name}, last check-in on your estimate. No pressure, it's here whenever you're ready. Just reply and we'll get you taken care of." },
+  ],
+};
 const followupSettings = () => ({ ...DEFAULT_FOLLOWUPS, ...(quoConfig.followups || {}) });
+const estimateSettings = () => ({ ...DEFAULT_ESTIMATE, ...(quoConfig.estimateFollowups || {}) });
+const SEQ_KIND = { quoted: "estimate", follow_up: "followup" };
+const KIND_STAGE = { estimate: "quoted", followup: "follow_up" };
+const KIND_NAME = { estimate: "Estimate follow-up texts", followup: "Follow-up texts" };
+const kindSettings = (k) => (k === "estimate" ? estimateSettings() : followupSettings());
 const atHour = (d, h) => { const x = new Date(d); x.setHours(h, 0, 0, 0); return x; };
 const fmtWhen = (iso) => new Date(iso).toLocaleString("en-US", { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
 function inWindow(t) {
@@ -279,30 +295,34 @@ function inWindow(t) {
   return x;
 }
 function stepTime(lead, i) {
-  const fs = followupSettings();
-  const base = lead.followUpAt ? new Date(lead.followUpAt) : new Date();
-  base.setDate(base.getDate() + (fs.steps[i]?.day || 0));
-  let t = atHour(base, fs.sendHour);
-  const last = lead.seq?.sent?.filter((x) => x.status === "sent").pop();
+  const q = lead.seq, ks = kindSettings(q.kind);
+  const base = q.kind === "estimate" ? new Date(q.baseAt || q.startedAt) : (lead.followUpAt ? new Date(lead.followUpAt) : new Date());
+  base.setDate(base.getDate() + (ks.steps[i]?.day || 0));
+  let t = atHour(base, followupSettings().sendHour);
+  const last = q.sent?.filter((x) => x.status === "sent").pop();
   if (last && t - Date.parse(last.at) < 20 * 3600e3) t = new Date(Date.parse(last.at) + 24 * 3600e3); // never two in one day
   if (t < new Date()) t = new Date();
   return inWindow(t);
 }
 function startSeq(lead, who, { fresh = false } = {}) {
-  const fs = followupSettings();
-  if (!fs.enabled || !fs.steps.length || !lead.phone || lead.stage !== "follow_up") return false;
+  const kind = SEQ_KIND[lead.stage];
+  if (!kind) return false;
+  const ks = kindSettings(kind);
+  if (!ks.enabled || !ks.steps.length || !lead.phone) return false;
   const prev = lead.seq;
   // Pick up where it left off (e.g. a status change was undone) instead of re-sending text 1.
-  if (!fresh && prev && prev.status === "stopped" && prev.sent?.length && prev.step < fs.steps.length) {
+  if (!fresh && prev && prev.kind === kind && prev.status === "stopped" && prev.sent?.length && prev.step < ks.steps.length) {
     Object.assign(prev, { status: "active", reason: null, stoppedAt: null });
     prev.nextAt = stepTime(lead, prev.step).toISOString();
-    note(lead, who, `Follow-up texts resumed: next one ${fmtWhen(prev.nextAt)}`);
+    note(lead, who, `${KIND_NAME[kind]} resumed: next one ${fmtWhen(prev.nextAt)}`);
     return true;
   }
-  if (!fresh && prev && ["replied", "done"].includes(prev.status)) return false;
-  lead.seq = { status: "active", startedAt: new Date().toISOString(), step: 0, sent: [] };
+  if (!fresh && prev && prev.kind === kind && ["replied", "done"].includes(prev.status)) return false;
+  if (prev?.sent?.length) lead.pastSeqs = [...(lead.pastSeqs || []), prev].slice(-5);
+  const now = new Date().toISOString();
+  lead.seq = { kind, status: "active", startedAt: now, baseAt: now, step: 0, sent: [] };
   lead.seq.nextAt = stepTime(lead, 0).toISOString();
-  note(lead, who, `Follow-up texts scheduled: first one ${fmtWhen(lead.seq.nextAt)}`);
+  note(lead, who, `${KIND_NAME[kind]} scheduled: first one ${fmtWhen(lead.seq.nextAt)}`);
   return true;
 }
 function stopSeq(lead, who, reason, status = "stopped") {
@@ -313,19 +333,30 @@ function stopSeq(lead, who, reason, status = "stopped") {
   note(lead, who, reason);
   return true;
 }
-// Before each text: did they reply, or is someone already texting them from Quo?
+// Before each text: did they reply, or did someone text them from Quo in the last day?
 async function conversationCheck(lead) {
   if (!phoneNumberId() || !QUO_API_KEY) return null;
-  const since = lead.seq.startedAt;
-  const q = (params) => quo("GET", "/messages?" + new URLSearchParams({ phoneNumberId: phoneNumberId(), "createdAt[gt]": since, ...params }).toString());
+  const q = (params) => quo("GET", "/messages?" + new URLSearchParams({ phoneNumberId: phoneNumberId(), ...params }).toString());
   try {
-    const inc = await q({ from: lead.phone, direction: "incoming", limit: "5" });
+    const inc = await q({ from: lead.phone, direction: "incoming", "createdAt[gt]": lead.seq.startedAt, limit: "5" });
     if (inc.ok && (inc.json?.data || []).length) return "replied";
-    const out = await q({ to: lead.phone, direction: "outgoing", limit: "20" });
+    const dayAgo = new Date(Math.max(Date.parse(lead.seq.startedAt), Date.now() - 24 * 3600e3)).toISOString();
+    const out = await q({ to: lead.phone, direction: "outgoing", "createdAt[gt]": dayAgo, limit: "20" });
     const ours = new Set((lead.seq.sent || []).map((x) => String(x.message).trim()));
-    if (out.ok && (out.json?.data || []).some((m) => !ours.has(String(m.text || "").trim()))) return "texting";
-  } catch (err) { console.log("[followups] conversation check failed:", err.message); }
+    if (out.ok && (out.json?.data || []).some((m) => !ours.has(String(m.text || "").trim()))) return "recent";
+  } catch (err) { console.log("[texts] conversation check failed:", err.message); }
   return null;
+}
+function finishSeq(lead) {
+  const s = lead.seq, ks = kindSettings(s.kind), sentN = s.sent.filter((x) => x.status === "sent").length;
+  Object.assign(s, { status: "done", nextAt: null, finishedAt: new Date().toISOString() });
+  note(lead, "App", `${KIND_NAME[s.kind]} finished: no reply after ${sentN} text${sentN === 1 ? "" : "s"}`);
+  if (s.kind === "estimate" && ks.afterNoReply === "follow_up") {
+    const d = new Date(); d.setDate(d.getDate() + (ks.followUpInDays || 14));
+    lead.stage = "follow_up"; lead.stageChangedAt = new Date().toISOString(); lead.followUpAt = dateToIso(ymd(d));
+    note(lead, "App", `Moved to Follow up for ${dayLabel(lead.followUpAt)}`);
+    startSeq(lead, "App", { fresh: true });
+  }
 }
 let followupsRunning = false;
 export async function runFollowups(now = new Date()) {
@@ -333,28 +364,35 @@ export async function runFollowups(now = new Date()) {
   followupsRunning = true;
   try {
     const fs = followupSettings();
-    if (!fs.enabled || now.getHours() < fs.startHour || now.getHours() >= fs.endHour) return;
+    if (now.getHours() < fs.startHour || now.getHours() >= fs.endHour) return;
     for (const lead of leads) {
       const s = lead.seq;
       if (!s || s.status !== "active" || !s.nextAt || Date.parse(s.nextAt) > now.getTime()) continue;
-      if (lead.stage !== "follow_up") { stopSeq(lead, "App", "Follow-up texts stopped: status changed"); save(); continue; }
-      const step = fs.steps[s.step];
-      if (!step) { Object.assign(s, { status: "done", nextAt: null, finishedAt: now.toISOString() }); note(lead, "App", "Follow-up texts finished, no reply yet"); save(); continue; }
+      const ks = kindSettings(s.kind);
+      if (!ks.enabled) continue; // paused while turned off
+      if (lead.stage !== KIND_STAGE[s.kind]) { stopSeq(lead, "App", `${KIND_NAME[s.kind]} stopped: status changed`); save(); continue; }
+      const step = ks.steps[s.step];
+      if (!step) { finishSeq(lead); save(); continue; }
       const chk = await conversationCheck(lead);
-      if (chk === "replied") { stopSeq(lead, "App", "They replied, follow-up texts stopped", "replied"); save(); continue; }
-      if (chk === "texting") { stopSeq(lead, "App", "Follow-up texts stopped: someone is already texting them in Quo"); save(); continue; }
+      if (chk === "replied") { stopSeq(lead, "App", `They replied, ${KIND_NAME[s.kind].toLowerCase()} stopped`, "replied"); save(); continue; }
+      if (chk === "recent") {
+        s.nextAt = inWindow(new Date(Date.now() + 24 * 3600e3)).toISOString();
+        if (!s.waitedAt || Date.now() - Date.parse(s.waitedAt) > 20 * 3600e3) note(lead, "App", `Someone texted them in Quo, so the next text waits until ${fmtWhen(s.nextAt)}`);
+        s.waitedAt = new Date().toISOString();
+        save(); continue;
+      }
       const message = fillTemplate(step.text, lead);
       try {
         await sendText(lead.phone, message);
         s.sent.push({ at: new Date().toISOString(), step: s.step, message, status: "sent" });
-        note(lead, "App", `Follow-up text ${s.step + 1} of ${fs.steps.length} sent`);
+        note(lead, "App", `${s.kind === "estimate" ? "Estimate follow-up" : "Follow-up"} text ${s.step + 1} of ${ks.steps.length} sent`);
       } catch (err) {
         s.sent.push({ at: new Date().toISOString(), step: s.step, message, status: "failed", error: err.message });
-        stopSeq(lead, "App", `Follow-up texts stopped: the text failed (${err.message})`);
+        stopSeq(lead, "App", `${KIND_NAME[s.kind]} stopped: the text failed (${err.message})`);
         save(); continue;
       }
       s.step += 1;
-      if (s.step >= fs.steps.length) { Object.assign(s, { status: "done", nextAt: null, finishedAt: new Date().toISOString() }); note(lead, "App", "Follow-up texts finished, no reply yet"); }
+      if (s.step >= ks.steps.length) finishSeq(lead);
       else s.nextAt = stepTime(lead, s.step).toISOString();
       save();
       await new Promise((r) => setTimeout(r, 1200));
@@ -363,8 +401,8 @@ export async function runFollowups(now = new Date()) {
 }
 if (process.env.NODE_ENV !== "test") {
   const tick = Number(process.env.FOLLOWUP_TICK_MS) || 5 * 60e3; // how often to check for due texts
-  setInterval(() => runFollowups().catch((e) => console.log("[followups]", e.message)), tick);
-  setTimeout(() => runFollowups().catch((e) => console.log("[followups]", e.message)), Math.min(tick, 30e3));
+  setInterval(() => runFollowups().catch((e) => console.log("[texts]", e.message)), tick);
+  setTimeout(() => runFollowups().catch((e) => console.log("[texts]", e.message)), Math.min(tick, 30e3));
 }
 
 // Quo's payload shape for the sender may vary; check the likely spots.
@@ -426,7 +464,7 @@ app.post("/webhooks/quo", express.raw({ type: "*/*" }), async (req, res) => {
   // A customer in a follow-up sequence wrote back: stop the texts so a person can take over.
   const replier = sender && leads.find((l) => l.phone === sender && ["active", "done"].includes(l.seq?.status));
   if (replier) {
-    stopSeq(replier, "App", "They replied, follow-up texts stopped", "replied");
+    stopSeq(replier, "App", `They replied, ${KIND_NAME[replier.seq.kind || "followup"].toLowerCase()} stopped`, "replied");
     save();
     return logActivity({ ...base, result: `Reply from ${replier.name}: follow-up texts stopped`, ok: true });
   }
@@ -568,8 +606,9 @@ app.get("/api/me", allow("owner", "va", "partner"), (req, res) => {
 
 // ----- leads (owner + VA) -----
 app.get("/api/leads", allow("owner", "va"), (req, res) => {
-  const fsx = followupSettings();
-  const out = { leads, stages: STAGES, services: SERVICES, lostReasons: LOST_REASONS, connected: !!(phoneNumberId() && webhookKey()), followups: { enabled: fsx.enabled, count: fsx.steps.length } };
+  const fsx = followupSettings(), esx = estimateSettings();
+  const out = { leads, stages: STAGES, services: SERVICES, lostReasons: LOST_REASONS, connected: !!(phoneNumberId() && webhookKey()),
+    followups: { enabled: fsx.enabled, count: fsx.steps.length }, estimate: { enabled: esx.enabled, count: esx.steps.length, firstDay: esx.steps[0]?.day || 0 } };
   if (req.role === "owner") {
     const pay = paySettings();
     out.pay = { leadFee: pay.leadFee, rate: pay.rate, partnerName: pay.partnerName, partnerLogin: !!pay.partnerHash };
@@ -585,7 +624,7 @@ app.post("/api/leads", allow("owner", "va"), express.json(), async (req, res) =>
   if (b.phone && !phone) return res.status(400).json({ error: "That phone number doesn't look right" });
   const lead = newLead({ ...b, name: String(b.name).trim(), phone, fromLeadGuy: req.role === "owner" ? b.fromLeadGuy : true }, "manual");
   note(lead, whoIs(req.role), "Added by hand");
-  if (lead.stage === "follow_up") startSeq(lead, whoIs(req.role));
+  if (SEQ_KIND[lead.stage]) startSeq(lead, whoIs(req.role));
   leads.unshift(lead);
   if (b.sendText && phone) await textLead(lead);
   save();
@@ -623,19 +662,22 @@ app.patch("/api/leads/:id", allow("owner", "va"), express.json(), (req, res) => 
   if ("phone" in b) { const p = toE164(b.phone); if (p) lead.phone = p; }
 
   if (lead.stage !== before.stage) note(lead, who, `Status: ${STAGE_LABEL[before.stage]} → ${STAGE_LABEL[lead.stage]}`);
-  if (lead.stage !== "follow_up" && lead.seq?.status === "active") stopSeq(lead, who, `Follow-up texts stopped: moved to ${STAGE_LABEL[lead.stage]}`);
-  if (lead.stage === "follow_up" && before.stage !== "follow_up") startSeq(lead, who);
-  else if (lead.stage === "follow_up" && lead.seq?.status === "active" && lead.seq.step === 0 && lead.followUpAt !== before.followUpAt) {
+  // Automatic texts follow the status: Estimate sent -> estimate texts, Follow up -> follow-up texts.
+  if (lead.seq?.status === "active" && KIND_STAGE[lead.seq.kind] !== lead.stage) stopSeq(lead, who, `${KIND_NAME[lead.seq.kind]} stopped: moved to ${STAGE_LABEL[lead.stage]}`);
+  if (SEQ_KIND[lead.stage] && before.stage !== lead.stage) startSeq(lead, who);
+  else if (lead.stage === "follow_up" && lead.seq?.status === "active" && lead.seq.kind === "followup" && lead.seq.step === 0 && lead.followUpAt !== before.followUpAt) {
     lead.seq.nextAt = stepTime(lead, 0).toISOString();
     note(lead, who, `Follow-up texts moved: first one ${fmtWhen(lead.seq.nextAt)}`);
   }
   // Conversation went quiet after a reply (or the texts ran out): a new follow-up date starts them over.
-  else if (lead.stage === "follow_up" && lead.followUpAt && lead.followUpAt !== before.followUpAt && lead.seq && lead.seq.status !== "active" && !b.seqAction) {
+  else if (lead.stage === "follow_up" && lead.followUpAt && lead.followUpAt !== before.followUpAt && !(lead.seq?.status === "active" && lead.seq.kind === "followup") && !b.seqAction) {
     startSeq(lead, who, { fresh: true });
   }
-  if (b.seqAction === "stop") stopSeq(lead, who, `Follow-up texts stopped by ${who}`);
-  if (b.seqAction === "start" && lead.stage === "follow_up") {
-    if (!followupSettings().enabled) return res.status(400).json({ error: "Follow-up texts are turned off in Settings" });
+  if (b.seqAction === "stop" && lead.seq) stopSeq(lead, who, `${KIND_NAME[lead.seq.kind]} stopped by ${who}`);
+  if (b.seqAction === "start") {
+    const kind = SEQ_KIND[lead.stage];
+    if (!kind) return res.status(400).json({ error: "Automatic texts only run for leads marked Estimate sent or Follow up" });
+    if (!kindSettings(kind).enabled) return res.status(400).json({ error: `${KIND_NAME[kind]} are turned off in Settings` });
     if (!lead.phone) return res.status(400).json({ error: "This lead has no phone number" });
     startSeq(lead, who, { fresh: true });
   }
@@ -779,6 +821,8 @@ app.get("/api/settings", allow("owner", "va"), (req, res) => {
   const fs = followupSettings();
   out.followups = { enabled: fs.enabled, steps: fs.steps, startHour: fs.startHour, endHour: fs.endHour, sendHour: fs.sendHour, custom: !!quoConfig.followups?.steps };
   out.defaultFollowups = DEFAULT_FOLLOWUPS.steps;
+  const es = estimateSettings();
+  out.estimateFollowups = { enabled: es.enabled, steps: es.steps, afterNoReply: es.afterNoReply, followUpInDays: es.followUpInDays, custom: !!quoConfig.estimateFollowups?.steps };
   if (req.role === "owner") {
     const pay = paySettings();
     Object.assign(out, {
@@ -808,27 +852,34 @@ app.post("/api/settings/message", allow("owner", "va"), express.json(), (req, re
 });
 
 app.post("/api/settings/followups", allow("owner", "va"), express.json(), (req, res) => {
-  const b = req.body || {};
-  const next = { ...(quoConfig.followups || {}) };
+  const b = req.body || {}, est = b.kind === "estimate";
+  const key = est ? "estimateFollowups" : "followups";
+  const next = { ...(quoConfig[key] || {}) };
   if (b.reset) delete next.steps;
   if ("enabled" in b) next.enabled = !!b.enabled;
+  if (est && "afterNoReply" in b) next.afterNoReply = b.afterNoReply === "stay" ? "stay" : "follow_up";
+  if (est && "followUpInDays" in b) {
+    const d = Math.round(Number(b.followUpInDays));
+    if (!Number.isFinite(d) || d < 1 || d > 60) return res.status(400).json({ error: "Pick between 1 and 60 days" });
+    next.followUpInDays = d;
+  }
   if ("steps" in b && !b.reset) {
     const steps = (Array.isArray(b.steps) ? b.steps : []).map((x) => ({ day: Math.round(Number(x.day)), text: String(x.text || "").trim() })).filter((x) => x.text);
-    if (!steps.length) return res.status(400).json({ error: "Keep at least one follow-up text" });
-    if (steps.length > 3) return res.status(400).json({ error: "Use up to 3 follow-up texts" });
-    steps[0].day = 0;
+    if (!steps.length) return res.status(400).json({ error: "Keep at least one text" });
+    if (steps.length > 3) return res.status(400).json({ error: "Use up to 3 texts" });
+    if (!est) steps[0].day = 0;
     for (let i = 0; i < steps.length; i++) {
       const d = steps[i].day;
-      if (!Number.isFinite(d) || d < 0 || d > 30) return res.status(400).json({ error: "Days must be between 0 and 30" });
+      if (!Number.isFinite(d) || d < (est ? 1 : 0) || d > 30) return res.status(400).json({ error: est ? "Days must be between 1 and 30" : "Days must be between 0 and 30" });
       if (i && d <= steps[i - 1].day) return res.status(400).json({ error: "Each text has to go out on a later day than the one before" });
       if (steps[i].text.length > 480) return res.status(400).json({ error: "Keep each text under 480 characters" });
     }
     next.steps = steps;
   }
-  quoConfig.followups = next;
+  quoConfig[key] = next;
   saveConfig();
-  const fs = followupSettings();
-  res.json({ enabled: fs.enabled, steps: fs.steps, custom: !!quoConfig.followups?.steps });
+  const ks = est ? estimateSettings() : followupSettings();
+  res.json({ enabled: ks.enabled, steps: ks.steps, afterNoReply: ks.afterNoReply, followUpInDays: ks.followUpInDays, custom: !!quoConfig[key]?.steps });
 });
 
 app.post("/api/settings/lead-sources", allow("owner"), express.json(), (req, res) => {

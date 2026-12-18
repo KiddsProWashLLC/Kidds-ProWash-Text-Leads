@@ -47,11 +47,15 @@ One web app, styled to match ReWash Club. What you see depends on who signs in:
   open it: Call / Text / Directions, status, follow-up date, estimate, job price, lost reason, the
   instant text that went out, notes, and a history of every change.
 - **Follow-ups (VA):** overdue, today, upcoming and undated follow-ups.
-- **Follow-up texts:** a lead marked Follow up gets up to 3 texts from your Quo line (on the
-  follow-up date, then 2 and 5 days later by default), sent around 10 AM and only 9 AM–7 PM
-  Eastern. They stop the moment the customer replies, someone texts them from Quo, or the status
-  changes. Replies show at the top of Follow-ups as "Replied". Wording, days and on/off are in
-  Settings → Follow-up texts.
+- **Estimate follow-ups:** a lead marked Estimate sent gets up to 3 texts from your Quo line
+  (2, 4 and 7 days after it was marked, by default). If they never reply, the lead moves to
+  Follow up with a date 14 days out (or stays in Estimate sent, your choice in Settings).
+- **Follow-up texts:** a lead marked Follow up gets up to 3 texts (on the follow-up date, then
+  2 and 5 days later by default).
+- Both kinds go out around 10 AM, only 9 AM–7 PM Eastern. They stop the moment the customer
+  replies or the status changes. If someone texted the customer from Quo in the last day, the
+  next text waits a day. Replies show at the top of Follow-ups as "Replied". Wording, days and
+  on/off are in Settings → Follow-up texts.
 - **Payouts:** lead guy pay week by week (Sun–Sat, paid the Sunday after) with Mark paid and
   Undo, plus monthly and yearly totals.
 - **Settings:** instant text wording (with {first_name}, {service}, {company}), lead source
