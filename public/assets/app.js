@@ -73,6 +73,14 @@ const fuState = (l) => {
   const d = sod(l.followUpAt), t = today0();
   return d < t ? "overdue" : +d === +t ? "today" : "upcoming";
 };
+const replied = (l) => l.stage === "follow_up" && l.seq?.status === "replied";
+function seqPill(l) {
+  const q = l.seq; if (!q) return "";
+  if (q.status === "active") return `<span class="pill info">Texts scheduled</span>`;
+  if (q.status === "replied") return `<span class="pill ok">Replied</span>`;
+  if (q.status === "done") return `<span class="pill idle">No reply after ${q.sent.filter((x) => x.status === "sent").length} texts</span>`;
+  return `<span class="pill idle">Texts stopped</span>`;
+}
 function stagePill(stage, l) {
   let [t, c] = STAGE[stage] || ["—", "idle"];
   if (l && fuState(l) === "overdue") c = "bad";
@@ -92,8 +100,8 @@ const NAV = {
 const navRole = () => (S.preview ? "partner" : S.role);
 function badgeFor(key) {
   if (key === "followups" && S.data) {
-    const n = S.data.leads.filter((l) => ["overdue", "today"].includes(fuState(l))).length;
-    const bad = S.data.leads.some((l) => fuState(l) === "overdue");
+    const n = S.data.leads.filter((l) => replied(l) || ["overdue", "today"].includes(fuState(l))).length;
+    const bad = S.data.leads.some((l) => replied(l) || fuState(l) === "overdue");
     return n ? { n, tone: bad ? "bad" : "warn" } : null;
   }
   if (key === "payouts" && S.data?.weeks) {
@@ -395,7 +403,8 @@ function viewOverview() {
   const svcRows = Object.entries(svc).map(([label, v]) => ({ label, v, n: M.won.filter((l) => l.service === label).length })).sort((a, b) => b.v - a.v);
   const lostL = M.added.filter((l) => l.stage === "lost"); const lr = {}; lostL.forEach((l) => { const k = l.lostReason || "No reason given"; lr[k] = (lr[k] || 0) + 1; });
   const lostRows = Object.entries(lr).map(([label, v]) => ({ label, v })).sort((a, b) => b.v - a.v);
-  const due = S.data.leads.filter((l) => ["overdue", "today"].includes(fuState(l))).sort((a, b) => Date.parse(a.followUpAt) - Date.parse(b.followUpAt));
+  const due = S.data.leads.filter((l) => replied(l) || ["overdue", "today"].includes(fuState(l)))
+    .sort((a, b) => (replied(b) - replied(a)) || Date.parse(a.followUpAt) - Date.parse(b.followUpAt));
 
   $("#page").innerHTML = `
   <div class="ph"><div><h1>Overview</h1><p>${esc(rangeText(r))}${P ? ` · compared with ${esc(cmpLabel)}` : ""}</p></div>
@@ -409,7 +418,7 @@ function viewOverview() {
           <div class="chart"><div class="legend">${series.map((sr, i) => i === 2 ? (pr ? `<button type="button" id="prevT" aria-pressed="${!sr.hidden}"><i style="background:${sr.color}"></i>${sr.name}</button>` : "") : `<span><i style="background:${sr.color}"></i>${sr.name}</span>`).join("")}</div>
           <div class="plot" id="ovChart" style="height:var(--ph,220px)"></div><div class="tip hide"></div></div></section>
         <section class="card"><div class="card-h"><h2>Needs a follow-up</h2><span class="meta">${due.length ? plural(due.length, "lead") : ""}</span>${due.length ? `<span class="r"><button class="btn sm ghost" data-go='${esc(JSON.stringify({ status: ["follow_up"], fu: ["overdue", "today"] }))}'>See all</button></span>` : ""}</div>
-          ${due.length ? `<div class="rows" style="display:block">${due.slice(0, 8).map((l) => { const st = fuState(l); return `<button class="row" data-open="${l.id}"><b>${esc(l.name)}</b><span class="rt"><span class="pill ${st === "overdue" ? "bad" : "warn"}">${st === "overdue" ? `Overdue · ${fmtD(l.followUpAt)}` : "Today"}</span></span><span class="s">${esc(l.service)}${l.quote != null ? ` · est. ${money(l.quote)}` : ""} · ${esc(fmtPhone(l.phone))}</span></button>`; }).join("")}</div>` : emptyHtml("calendar", "No follow-ups due", "Leads with a follow-up date show up here on the day they're due.")}
+          ${due.length ? `<div class="rows" style="display:block">${due.slice(0, 8).map((l) => { const st = fuState(l); return `<button class="row" data-open="${l.id}"><b>${esc(l.name)}</b><span class="rt">${replied(l) ? `<span class="pill ok">Replied</span>` : `<span class="pill ${st === "overdue" ? "bad" : "warn"}">${st === "overdue" ? `Overdue · ${fmtD(l.followUpAt)}` : "Today"}</span>`}</span><span class="s">${esc(l.service)}${l.quote != null ? ` · est. ${money(l.quote)}` : ""} · ${esc(fmtPhone(l.phone))}</span></button>`; }).join("")}</div>` : emptyHtml("calendar", "No follow-ups due", "Leads with a follow-up date show up here on the day they're due.")}
         </section>
       </div>
       <div class="stack">
@@ -545,7 +554,7 @@ function renderLeadsList() {
     <table class="tbl lt"><thead><tr>${sortTh("name", "Name")}<th>Service</th><th>Status</th>${sortTh("fu", "Follow-up")}${sortTh("quote", "Estimate", 1)}${sortTh("price", "Job price", 1)}${sortTh("added_desc", "Added")}</tr></thead>
     <tbody>${shown.map((l) => { const st = fuState(l); return `<tr data-open="${l.id}" tabindex="0"><td><div class="who"><span class="av">${esc(initials(l.name))}</span><div><b>${esc(l.name)}</b><span>${esc(fmtPhone(l.phone))}</span></div></div></td>
       <td>${esc(l.service)}</td><td>${stagePill(l.stage, l)}</td>
-      <td>${st && st !== "none" ? `<span class="pill ${st === "overdue" ? "bad" : st === "today" ? "warn" : "idle"}">${st === "today" ? "Today" : fmtD(l.followUpAt)}</span>` : st === "none" ? `<span class="help">No date</span>` : "—"}</td>
+      <td>${replied(l) ? `<span class="pill ok">Replied</span>` : st && st !== "none" ? `<span class="pill ${st === "overdue" ? "bad" : st === "today" ? "warn" : "idle"}">${st === "today" ? "Today" : fmtD(l.followUpAt)}</span>` : st === "none" ? `<span class="help">No date</span>` : "—"}</td>
       <td class="r">${money(l.quote)}</td><td class="r">${l.stage === "won" ? `<b>${money(l.wonAmount)}</b>` : "—"}</td><td><span title="${esc(fmtDT(l.createdAt))}">${fmtD(l.createdAt)}</span></td></tr>`; }).join("")}</tbody></table>
     <div class="rows">${shown.map((l) => { const st = fuState(l); return `<button class="row" data-open="${l.id}"><b>${esc(l.name)}</b><span class="rt">${stagePill(l.stage, l)}</span>
       <span class="s">${esc(l.service)}${l.stage === "won" ? ` · ${money(l.wonAmount)}` : l.quote != null ? ` · est. ${money(l.quote)}` : ""} · ${st === "overdue" || st === "today" || st === "upcoming" ? `follow up ${st === "today" ? "today" : fmtD(l.followUpAt)}` : fmtD(l.createdAt)}</span></button>`; }).join("")}</div>
@@ -602,7 +611,7 @@ function openLeadFilters() {
 function viewFollowups() {
   const F = S.fuF ||= { q: "", f: "all", shown: 50 };
   $("#page").innerHTML = `
-  <div class="ph"><div><h1>Follow-ups</h1><p>Leads waiting on a callback, overdue first.</p></div></div>
+  <div class="ph"><div><h1>Follow-ups</h1><p>Leads waiting on a callback. Anyone who replied to a follow-up text is at the top.</p></div></div>
   <section class="card"><div class="lbar">
     <div class="lrow"><label class="search">${ic("search")}<span class="sr">Search follow-ups</span><input type="search" id="fQ" placeholder="Search name, phone, address" value="${esc(F.q)}" autocomplete="off"><button class="clear ${F.q ? "" : "hide"}" id="fQx" type="button" aria-label="Clear search">${ic("x")}</button></label></div>
     <div class="chips" id="fChips" role="toolbar" aria-label="Follow-up date"></div>
@@ -613,17 +622,17 @@ function viewFollowups() {
   const draw = () => {
     const base = S.data.leads.filter((l) => l.stage === "follow_up" && leadPass(l, { ...leadsState(), q: F.q, status: [], service: [], lost: [], fu: [], source: "", closed: null, p: { k: "all", off: 0 } }, true));
     const cnt = (k) => base.filter((l) => fuState(l) === k).length;
-    const chips = [["all", "All", base.length, ""], ["overdue", "Overdue", cnt("overdue"), "bad"], ["today", "Today", cnt("today"), "warn"], ["upcoming", "Upcoming", cnt("upcoming"), ""], ["none", "No date", cnt("none"), ""]];
+    const chips = [["all", "All", base.length, ""], ["replied", "Replied", base.filter(replied).length, "bad"], ["overdue", "Overdue", cnt("overdue"), "bad"], ["today", "Today", cnt("today"), "warn"], ["upcoming", "Upcoming", cnt("upcoming"), ""], ["none", "No date", cnt("none"), ""]];
     $("#fChips").innerHTML = chips.map(([k, t, n, tone]) => `<button class="chip" type="button" data-f="${k}" aria-pressed="${F.f === k}">${t}<span class="n ${n ? tone : ""}">${n}</span></button>`).join("");
     $$("#fChips .chip").forEach((b) => b.addEventListener("click", () => { F.f = b.dataset.f; F.shown = 50; draw(); }));
     const order = { overdue: 0, today: 1, upcoming: 2, none: 3 };
-    const rows = base.filter((l) => F.f === "all" || fuState(l) === F.f).sort((a, b) => order[fuState(a)] - order[fuState(b)] || (Date.parse(a.followUpAt) || 0) - (Date.parse(b.followUpAt) || 0));
+    const rows = base.filter((l) => F.f === "all" || (F.f === "replied" ? replied(l) : fuState(l) === F.f)).sort((a, b) => (replied(b) - replied(a)) || order[fuState(a)] - order[fuState(b)] || (Date.parse(a.followUpAt) || 0) - (Date.parse(b.followUpAt) || 0));
     $("#fSum").innerHTML = `<b>${rows.length}</b> ${rows.length === 1 ? "follow-up" : "follow-ups"}`;
     const shown = rows.slice(0, F.shown);
-    const pillOf = (l) => { const s = fuState(l); return `<span class="pill ${s === "overdue" ? "bad" : s === "today" ? "warn" : "idle"}">${s === "overdue" ? `Overdue · ${fmtD(l.followUpAt)}` : s === "today" ? "Today" : s === "none" ? "No date" : fmtD(l.followUpAt)}</span>`; };
+    const pillOf = (l) => { if (replied(l)) return `<span class="pill ok">Replied</span>`; const s = fuState(l); return `<span class="pill ${s === "overdue" ? "bad" : s === "today" ? "warn" : "idle"}">${s === "overdue" ? `Overdue · ${fmtD(l.followUpAt)}` : s === "today" ? "Today" : s === "none" ? "No date" : fmtD(l.followUpAt)}</span>`; };
     $("#fList").innerHTML = rows.length ? `
-      <table class="tbl lt"><thead><tr><th>Name</th><th>Service</th><th>Follow-up</th><th class="r">Estimate</th><th>Added</th><th class="r"><span class="sr">Call</span></th></tr></thead><tbody>
-      ${shown.map((l) => `<tr data-open="${l.id}" tabindex="0"><td><div class="who"><span class="av">${esc(initials(l.name))}</span><div><b>${esc(l.name)}</b><span>${esc(fmtPhone(l.phone))}</span></div></div></td><td>${esc(l.service)}</td><td>${pillOf(l)}</td><td class="r">${money(l.quote)}</td><td>${fmtD(l.createdAt)}</td>
+      <table class="tbl lt"><thead><tr><th>Name</th><th>Service</th><th>Follow-up</th><th>Texts</th><th class="r">Estimate</th><th>Added</th><th class="r"><span class="sr">Call</span></th></tr></thead><tbody>
+      ${shown.map((l) => `<tr data-open="${l.id}" tabindex="0"><td><div class="who"><span class="av">${esc(initials(l.name))}</span><div><b>${esc(l.name)}</b><span>${esc(fmtPhone(l.phone))}</span></div></div></td><td>${esc(l.service)}</td><td>${pillOf(l)}</td><td>${l.seq && !replied(l) ? seqPill(l) : "—"}</td><td class="r">${money(l.quote)}</td><td>${fmtD(l.createdAt)}</td>
         <td class="r">${l.phone ? `<a class="btn sm" href="tel:${esc(l.phone)}" data-stop>${ic("phone")}Call</a>` : ""}</td></tr>`).join("")}</tbody></table>
       <div class="rows">${shown.map((l) => `<button class="row" data-open="${l.id}"><b>${esc(l.name)}</b><span class="rt">${pillOf(l)}</span><span class="s">${esc(l.service)}${l.quote != null ? ` · est. ${money(l.quote)}` : ""} · ${esc(fmtPhone(l.phone))}</span></button>`).join("")}</div>
       ${rows.length > shown.length ? `<div class="morewrap"><button class="btn" id="fMore">Show more</button></div>` : ""}`
@@ -808,13 +817,13 @@ const fillTemplate = (t, l, company) => String(t).replace(/\{(first_name|firstNa
 async function viewSettings() {
   if (!S.settings) { $("#page").innerHTML = `<div class="ph"><div><h1>Settings</h1><p>Loading…</p></div></div>`; S.settings = await api("/api/settings"); }
   const T = S.settings, owner = S.role === "owner";
-  const tabs = owner ? [["text", "Text wording"], ["numbers", "Lead numbers"], ["quo", "Quo line"], ["team", "Team"], ["activity", "Activity"]] : [["text", "Text wording"]];
+  const tabs = owner ? [["text", "Instant text"], ["followups", "Follow-up texts"], ["numbers", "Lead numbers"], ["quo", "Quo line"], ["team", "Team"], ["activity", "Activity"]] : [["text", "Instant text"], ["followups", "Follow-up texts"]];
   S.setTab = tabs.some((t) => t[0] === S.setTab) ? S.setTab : "text";
-  $("#page").innerHTML = `<div class="ph"><div><h1>Settings</h1><p>${owner ? "How leads come in, what they're texted, and who can sign in." : "The text new leads get the moment they come in."}</p></div></div>
+  $("#page").innerHTML = `<div class="ph"><div><h1>Settings</h1><p>${owner ? "How leads come in, what they're texted, and who can sign in." : "The texts leads get automatically."}</p></div></div>
     ${tabs.length > 1 ? `<div class="chips" role="tablist" style="margin-bottom:18px">${tabs.map(([k, t]) => `<button class="chip" role="tab" type="button" data-tab="${k}" aria-pressed="${S.setTab === k}" aria-selected="${S.setTab === k}">${t}</button>`).join("")}</div>` : ""}
     <div id="setBody"></div>`;
   $$("[data-tab]").forEach((b) => b.addEventListener("click", () => { S.setTab = b.dataset.tab; viewSettings(); }));
-  ({ text: setText, numbers: setNumbers, quo: setQuo, team: setTeam, activity: setActivity })[S.setTab]();
+  ({ text: setText, followups: setFollowups, numbers: setNumbers, quo: setQuo, team: setTeam, activity: setActivity })[S.setTab]();
 }
 function setText() {
   const T = S.settings;
@@ -849,6 +858,53 @@ function setText() {
     Object.assign(T, await api("/api/settings/message", { method: "POST", body: { reset: true } })); setText();
     toast("Back to the original wording", { tone: "brand", undo: async () => { Object.assign(T, await api("/api/settings/message", { method: "POST", body: { message: prev } })); setText(); } });
   });
+}
+function setFollowups() {
+  const T = S.settings, F = T.followups;
+  let enabled = F.enabled, steps = F.steps.map((x) => ({ ...x })), lastFocus = 0;
+  const hr = (h) => new Date(2000, 0, 1, h).toLocaleTimeString("en-US", { hour: "numeric" });
+  const dirty = () => enabled !== F.enabled || JSON.stringify(steps) !== JSON.stringify(F.steps);
+  const draw = () => {
+    $("#setBody").innerHTML = `<section class="card">
+      <div class="card-h"><h2>Follow-up texts</h2><span class="meta">for leads marked Follow up</span>
+        <span class="r"><div class="seg" role="group" aria-label="Follow-up texts"><button type="button" data-en="1" aria-pressed="${enabled}">On</button><button type="button" data-en="0" aria-pressed="${!enabled}">Off</button></div></span></div>
+      <div class="card-b" style="display:grid;gap:16px">
+        <p class="help" style="margin:0">When a lead is marked <b style="color:var(--ink)">Follow up</b>, these go out from ${T.fromLine ? `<b style="color:var(--ink)">${esc(T.fromLine)}</b>` : "your Quo line"}, starting on the follow-up date around ${hr(F.sendHour)} and only between ${hr(F.startHour)} and ${hr(F.endHour)} Eastern. They stop the moment the customer replies, someone texts them from Quo, or the lead's status changes.</p>
+        <div class="field"><span class="lab">Tap to insert</span><div class="insert">${["first_name", "service", "company"].map((f) => `<button type="button" data-ins="{${f}}">${ic("plus")}{${f}}</button>`).join("")}</div></div>
+        ${steps.map((st, i) => `<div class="field" style="gap:8px;padding-top:${i ? 16 : 0}px;border-top:${i ? "1px solid var(--line-soft)" : "0"}">
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><label for="fu${i}" style="font:600 14px Inter,sans-serif;color:var(--ink)">Text ${i + 1}</label>
+            ${i === 0 ? `<span class="help">on the follow-up date</span>` : `<span class="help">sent</span><span class="box" style="min-height:32px;width:74px;padding:0 8px"><input data-day="${i}" inputmode="numeric" value="${st.day}" aria-label="Days after the follow-up date for text ${i + 1}" style="height:30px;text-align:center"></span><span class="help">days after the follow-up date</span>`}
+            <span style="flex:1"></span>${steps.length > 1 ? `<button type="button" class="btn sm ghost" data-del="${i}" aria-label="Remove text ${i + 1}">${ic("trash")}</button>` : ""}</div>
+          <textarea id="fu${i}" class="inp" data-i="${i}" maxlength="480" rows="3">${esc(st.text)}</textarea>
+          <div class="phone"><div class="bubble">${esc(fillTemplate(st.text, SAMPLE, T.company))}</div></div></div>`).join("")}
+        ${steps.length < 3 ? `<div><button type="button" class="btn" id="fuAdd">${ic("plus")}Add a text</button></div>` : ""}
+      </div>
+      <div class="card-f savebar"><button class="btn" id="fuReset" ${F.custom ? "" : "disabled"}>Reset to suggested</button><button class="btn primary" id="fuSave" ${dirty() ? "" : "disabled"}>Save</button></div></section>`;
+    $$("[data-en]").forEach((b) => b.addEventListener("click", () => { enabled = b.dataset.en === "1"; draw(); }));
+    $$("textarea[data-i]").forEach((t) => {
+      t.addEventListener("focus", () => { lastFocus = +t.dataset.i; });
+      t.addEventListener("input", () => { steps[+t.dataset.i].text = t.value; t.parentElement.querySelector(".bubble").textContent = fillTemplate(t.value, SAMPLE, T.company) || " "; $("#fuSave").disabled = !dirty(); });
+    });
+    $$("[data-day]").forEach((d) => d.addEventListener("input", () => { steps[+d.dataset.day].day = Number(d.value.replace(/\D/g, "")) || 0; $("#fuSave").disabled = !dirty(); }));
+    $$("[data-ins]").forEach((b) => b.addEventListener("click", () => {
+      const t = $(`#fu${lastFocus}`), s0 = t.selectionStart ?? t.value.length, e0 = t.selectionEnd ?? t.value.length, ins = b.dataset.ins;
+      t.value = t.value.slice(0, s0) + ins + t.value.slice(e0); t.focus(); t.setSelectionRange(s0 + ins.length, s0 + ins.length); t.dispatchEvent(new Event("input"));
+    }));
+    $$("[data-del]").forEach((b) => b.addEventListener("click", () => { steps.splice(+b.dataset.del, 1); steps[0].day = 0; draw(); }));
+    $("#fuAdd")?.addEventListener("click", () => { steps.push({ day: (steps[steps.length - 1]?.day || 0) + 3, text: "" }); draw(); $(`#fu${steps.length - 1}`).focus(); });
+    $("#fuSave").addEventListener("click", async () => {
+      const prev = { enabled: F.enabled, steps: F.steps };
+      try {
+        const r = await api("/api/settings/followups", { method: "POST", body: { enabled, steps } });
+        Object.assign(F, r); steps = F.steps.map((x) => ({ ...x })); enabled = F.enabled; draw(); refresh();
+        toast(enabled ? "Follow-up texts saved" : "Follow-up texts are off. Scheduled ones won't go out.", { tone: enabled ? "ok" : "warn", undo: async () => { Object.assign(F, await api("/api/settings/followups", { method: "POST", body: prev })); steps = F.steps.map((x) => ({ ...x })); enabled = F.enabled; draw(); } });
+      } catch (e) { toast(e.message, { tone: "bad" }); }
+    });
+    $("#fuReset").addEventListener("click", async () => {
+      Object.assign(F, await api("/api/settings/followups", { method: "POST", body: { reset: true } })); steps = F.steps.map((x) => ({ ...x })); draw(); toast("Back to the suggested texts", { tone: "brand" });
+    });
+  };
+  draw();
 }
 function setNumbers() {
   const T = S.settings; let nums = [...T.leadSources];
@@ -952,6 +1008,21 @@ function setActivity() {
 // ====================================================================
 // LEAD DRAWER
 // ====================================================================
+function seqSection(l) {
+  const q = l.seq, on = S.data.followups?.enabled;
+  const sent = (q?.sent || []).filter((x) => x.status === "sent");
+  let line = "", btn = "";
+  if (!q) { line = on ? "No follow-up texts for this lead yet." : "Follow-up texts are turned off in Settings."; btn = on && l.phone ? `<button type="button" class="btn sm" data-seq="start">${ic("text")}Start follow-up texts</button>` : ""; }
+  else if (q.status === "active") { line = `Next: ${esc(fmtDT(q.nextAt))} · text ${q.step + 1} of ${S.data.followups?.count || q.step + 1}`; btn = `<button type="button" class="btn sm danger" data-seq="stop">Stop follow-up texts</button>`; }
+  else if (q.status === "replied") line = `They replied ${esc(fmtDT(q.repliedAt))}. Take it from here in Quo.`;
+  else if (q.status === "done") { line = `All ${sent.length} texts sent, no reply yet.`; btn = on && l.stage === "follow_up" ? `<button type="button" class="btn sm" data-seq="start">Start again</button>` : ""; }
+  else { line = esc(q.reason || "Stopped."); btn = on && l.stage === "follow_up" && l.phone ? `<button type="button" class="btn sm" data-seq="start">Start again</button>` : ""; }
+  return `<div class="dsec"><h3>Follow-up texts</h3><div class="sms">
+    <div class="smeta" style="font-size:13px;color:var(--ink-2)"><span>${line}</span>${q ? seqPill(l) : ""}</div>
+    ${sent.map((x) => `<div class="bubble">${esc(x.message)}</div><div class="smeta" style="justify-content:flex-end"><span>${esc(fmtDT(x.at))}</span></div>`).join("")}
+    ${q?.sent?.some((x) => x.status === "failed") ? `<span class="help" style="color:var(--bad)">${esc(q.sent.find((x) => x.status === "failed").error || "")}</span>` : ""}
+    ${btn ? `<div>${btn}</div>` : ""}</div></div>`;
+}
 function openLead(id) {
   const D = S.data, l = id ? D.leads.find((x) => x.id === id) : null;
   if (id && !l) return;
@@ -970,6 +1041,8 @@ function openLead(id) {
         <div class="field" id="closedWrap"><label for="ldClosed">Closed on</label><input class="inp" type="date" id="ldClosed" value="${l?.closedAt ? ymdL(l.closedAt) : ymdL(new Date())}"></div>
         <div class="field full" id="lostWrap"><label for="ldLost">Why we lost it</label><select id="ldLost"><option value="">Pick a reason</option>${D.lostReasons.map((r) => `<option ${l?.lostReason === r ? "selected" : ""}>${esc(r)}</option>`).join("")}</select></div>
       </div>
+      ${!isNew && (l.seq || l.stage === "follow_up") ? seqSection(l) : ""}
+      <p class="help hide" id="seqHint" style="margin:-8px 0 0"></p>
       ${!isNew && l.text ? `<div class="dsec"><h3>Instant text</h3><div class="sms"><div class="bubble">${esc(l.text.message || "")}</div><div class="smeta"><span>${esc(fmtDT(l.text.at))}</span><span class="pill ${l.text.status === "sent" ? "ok" : "bad"}">${l.text.status === "sent" ? "Sent" : "Failed"}</span></div>${l.text.status !== "sent" && l.text.error ? `<span class="help" style="color:var(--bad)">${esc(l.text.error)}</span>` : ""}</div></div>` : ""}
       <div class="dsec"><h3>Details</h3><div class="fgrid">
         <div class="field"><label for="ldName">Name</label><input class="inp" id="ldName" value="${esc(l?.name || "")}" autocomplete="off"></div>
@@ -995,6 +1068,10 @@ function openLead(id) {
     $("#lostWrap", el).classList.toggle("hide", stage !== "lost");
     if (stage === "won" && !$("#ldPrice", el).value && $("#ldQuote", el).value) $("#ldPrice", el).value = $("#ldQuote", el).value;
     if (stage === "follow_up" && !$("#ldFu", el).value) $("#ldFu", el).value = ymdL(addD(today0(), 1));
+    const hint = $("#seqHint", el), fon = D.followups?.enabled;
+    const willStart = stage === "follow_up" && (isNew || l.stage !== "follow_up") && fon && ($("#ldPhone", el).value.replace(/\D/g, "").length >= 10);
+    hint.classList.toggle("hide", !willStart);
+    if (willStart) hint.textContent = `Saving starts ${D.followups.count} follow-up text${D.followups.count === 1 ? "" : "s"} on the follow-up date. They stop as soon as the customer replies.`;
     const ep = $("#ldEarn", el);
     if (ep) {
       const pay = D.pay, guy = $("#ldGuy", el).checked, price = Number(String($("#ldPrice", el).value).replace(/[$,]/g, "")) || 0;
@@ -1002,6 +1079,14 @@ function openLead(id) {
     }
   };
   $$("#ldStages .opt", el).forEach((b) => b.addEventListener("click", () => { stage = b.dataset.st; $$("#ldStages .opt", el).forEach((x) => x.setAttribute("aria-pressed", x.dataset.st === stage)); showFields(); }));
+  $$("[data-seq]", el).forEach((b) => b.addEventListener("click", async () => {
+    b.disabled = true;
+    try {
+      await api(`/api/leads/${l.id}`, { method: "PATCH", body: { seqAction: b.dataset.seq } });
+      closeLayer(); await refresh(); setTimeout(() => openLead(l.id), 60);
+      toast(b.dataset.seq === "stop" ? "Follow-up texts stopped" : "Follow-up texts scheduled", { tone: b.dataset.seq === "stop" ? "warn" : "ok" });
+    } catch (e) { toast(e.message, { tone: "bad" }); b.disabled = false; }
+  }));
   ["#ldPrice", "#ldQuote"].forEach((s) => $(s, el).addEventListener("input", showFields));
   $("#ldGuy", el)?.addEventListener("change", showFields);
   showFields();
