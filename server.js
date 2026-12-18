@@ -24,9 +24,10 @@ const {
   PORT = 3000,
 } = process.env;
 
+export const COMPANY = "Kidd's ProWash";
 const DEFAULT_MESSAGE =
   process.env.MESSAGE_TEMPLATE ||
-  "Hey {firstName}, this is Chase from Kidd's ProWash. We got your information and we're working on your estimate now!";
+  "Hey {first_name}, this is Chase from {company}. We got your information and we're working on your estimate now!";
 
 const DATA_FILE = process.env.DATA_FILE || process.env.LOG_FILE || "./leads.json";
 const QUO_API = process.env.QUO_API_BASE || "https://api.quo.com";
@@ -225,13 +226,33 @@ async function sendText(to, content) {
   return body.data;
 }
 
+// Fields the intro text can use. {firstName} still works for older saved wording.
+const SERVICE_WORDS = {
+  "House wash": "house wash", "Driveway / concrete": "driveway cleaning", "Roof": "roof cleaning",
+  "Deck / fence": "deck and fence cleaning", "Gutters": "gutter cleaning", "Windows": "window cleaning",
+  "Lights": "lighting install", "Commercial": "commercial cleaning", "Other": "project",
+};
+export function fillTemplate(t, lead) {
+  return String(t)
+    .replace(/\{(first_name|firstName|firstname)\}/g, lead.firstName || "there")
+    .replace(/\{service\}/g, SERVICE_WORDS[lead.service] || "project")
+    .replace(/\{company\}/g, COMPANY);
+}
+
+// Timeline on each lead: who changed what, and when.
+function note(lead, who, text) {
+  lead.history = [...(lead.history || []), { at: new Date().toISOString(), who, text }].slice(-100);
+}
+
 async function textLead(lead) {
-  const message = messageTemplate().replaceAll("{firstName}", lead.firstName || "there");
+  const message = fillTemplate(messageTemplate(), lead);
   try {
     await sendText(lead.phone, message);
     lead.text = { status: "sent", message, at: new Date().toISOString() };
+    note(lead, "App", "Intro text sent");
   } catch (err) {
     lead.text = { status: "failed", error: err.message, at: new Date().toISOString() };
+    note(lead, "App", "Intro text failed: " + err.message);
   }
 }
 
@@ -306,6 +327,7 @@ app.post("/webhooks/quo", express.raw({ type: "*/*" }), async (req, res) => {
   }
 
   const lead = newLead(parsed, "auto");
+  note(lead, "App", `Came in by text from ${fmtUS(sender) || "the lead source"}`);
   leads.unshift(lead);
   save();
   await textLead(lead);
@@ -313,104 +335,214 @@ app.post("/webhooks/quo", express.raw({ type: "*/*" }), async (req, res) => {
   logActivity({ ...base, result: lead.text.status === "sent" ? `Lead saved: ${lead.name}, intro text sent` : `Lead saved: ${lead.name}, but the text failed (${lead.text.error})`, ok: lead.text.status === "sent" });
 });
 
-// ----- logins: owner (full access) and lead guy (his pay only) -----
+// ----- logins: owner (everything), VA (leads + text wording), lead guy (his pay only) -----
 const ownerToken = DASHBOARD_PASSWORD
   ? crypto.createHmac("sha256", "kpw-dashboard").update(DASHBOARD_PASSWORD).digest("hex")
   : null;
 const partnerToken = () => quoConfig.pay?.partnerHash
   ? crypto.createHmac("sha256", "kpw-partner").update(quoConfig.pay.partnerHash).digest("hex")
   : null;
+const vaToken = () => quoConfig.team?.vaHash
+  ? crypto.createHmac("sha256", "kpw-va").update(quoConfig.team.vaHash).digest("hex")
+  : null;
+const ownerName = () => quoConfig.ownerName || "Chase";
+const vaName = () => quoConfig.team?.vaName || "VA";
+
 function roleOf(req) {
   const cookies = (req.headers.cookie || "").split(/;\s*/);
-  if (ownerToken && cookies.includes(`kpw_auth=${ownerToken}`)) return "owner";
-  const pt = partnerToken();
-  if (pt && cookies.includes(`kpw_auth=${pt}`)) return "partner";
+  const has = (t) => t && cookies.includes(`kpw_auth=${t}`);
+  if (has(ownerToken)) return "owner";
+  if (has(vaToken())) return "va";
+  if (has(partnerToken())) return "partner";
   return null;
 }
+const whoIs = (role) => (role === "owner" ? ownerName() : role === "va" ? vaName() : "Lead guy");
+
 function hashPassword(pw, salt = crypto.randomBytes(16).toString("hex")) {
   return { salt, hash: crypto.scryptSync(String(pw), salt, 32).toString("hex") };
 }
-function checkPartnerPassword(pw) {
-  const p = quoConfig.pay;
-  if (!p?.partnerHash || !p?.partnerSalt) return false;
-  const a = Buffer.from(hashPassword(pw, p.partnerSalt).hash, "hex"), b = Buffer.from(p.partnerHash, "hex");
+function checkHashed(pw, salt, hash) {
+  if (!salt || !hash) return false;
+  const a = Buffer.from(hashPassword(pw, salt).hash, "hex"), b = Buffer.from(hash, "hex");
   return a.length === b.length && crypto.timingSafeEqual(a, b);
 }
 const sameText = (a, b) => {
   const x = Buffer.from(String(a)), y = Buffer.from(String(b));
   return x.length === y.length && crypto.timingSafeEqual(x, y);
 };
+// Shared rules for the VA's and lead guy's passwords.
+function passwordProblem(pw, otherHashes = []) {
+  if (String(pw).length < 6) return "Use at least 6 characters";
+  if (DASHBOARD_PASSWORD && pw === DASHBOARD_PASSWORD) return "It can't be the same as your own password";
+  for (const [salt, hash] of otherHashes) if (checkHashed(pw, salt, hash)) return "That password is already used by another login";
+  return null;
+}
 
 // Slow down password guessing: 10 wrong tries per 15 minutes per device.
 const failedLogins = new Map();
 const tooManyTries = (ip) => (failedLogins.get(ip) || []).filter((t) => Date.now() - t < 15 * 60e3).length >= 10;
 const noteFailure = (ip) => failedLogins.set(ip, [...(failedLogins.get(ip) || []).filter((t) => Date.now() - t < 15 * 60e3), Date.now()]);
 
-const loginPage = (msg = "") => `<!doctype html><html lang="en"><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1"><title>Kidd's ProWash Leads</title>
-<style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#f4f7fb;font-family:system-ui,-apple-system,"Segoe UI",sans-serif;color:#0f172a}
-form{background:#fff;padding:28px;border-radius:14px;box-shadow:0 1px 3px rgba(15,23,42,.08);width:min(320px,calc(100vw - 32px));box-sizing:border-box}
-h1{font-size:18px;margin:0 0 4px}p{margin:0 0 18px;color:#64748b;font-size:14px}
-input{width:100%;box-sizing:border-box;padding:11px 12px;border:1px solid #cbd5e1;border-radius:8px;font-size:16px;margin-bottom:12px}
-button{width:100%;padding:11px;border:0;border-radius:8px;background:#0b6bcb;color:#fff;font-size:15px;font-weight:600;cursor:pointer}
-.err{color:#b42318;font-size:13px;margin:-4px 0 12px}</style>
-<form method="post" action="/login"><h1>Kidd's ProWash</h1><p>Sign in</p>
-${msg ? `<div class="err">${msg}</div>` : ""}
-<input type="password" name="password" placeholder="Password" autocomplete="current-password" autofocus required><button>Sign in</button></form></html>`;
+const loginPage = (msg = "") => `<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#2a1747">
+<title>Sign in · Kidd's ProWash Leads</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;min-height:100dvh;display:grid;place-items:center;padding:24px 16px calc(24px + env(safe-area-inset-bottom));
+background:linear-gradient(160deg,#d23c08 0%,#7a2330 45%,#2a1747 100%);font:400 15px/1.4 Inter,ui-sans-serif,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:#1f1235;-webkit-font-smoothing:antialiased}
+form{background:#fff;padding:28px 24px 24px;border-radius:16px;box-shadow:0 12px 32px rgba(15,30,42,.12);width:min(380px,100%)}
+.logo{width:44px;height:44px;border-radius:10px;background:#2a1747;color:#fff;display:grid;place-items:center;font-weight:700;font-size:15px;letter-spacing:-.02em;margin-bottom:16px}
+h1{font:700 22px/1.2 Inter,sans-serif;letter-spacing:-.02em;margin:0}
+p{margin:6px 0 20px;color:#5b6672;font-size:14px;line-height:1.5}
+label{display:block;font:500 13px Inter,sans-serif;color:#3b4754;margin-bottom:6px}
+input{width:100%;min-height:44px;padding:8px 12px;border:1px solid #dde1e6;border-radius:8px;font:400 16px Inter,sans-serif;color:#1f1235;background:#fff;outline:none}
+input:focus{border-color:#d23c08;box-shadow:0 0 0 3px rgba(210,60,8,.35)}
+button{margin-top:16px;width:100%;height:44px;border:1px solid #d23c08;border-radius:8px;background:#d23c08;color:#fff;font:600 15px Inter,sans-serif;cursor:pointer;transition:transform .1s}
+button:hover{background:#a8300a;border-color:#a8300a}button:active{transform:scale(.97)}
+button:focus-visible{outline:3px solid rgba(210,60,8,.4);outline-offset:0}
+.err{display:flex;gap:8px;align-items:center;background:#fde2e1;color:#a1251f;font:500 13px Inter,sans-serif;padding:9px 12px;border-radius:8px;margin:-6px 0 16px}
+@media (prefers-reduced-motion:reduce){button{transition:none}button:active{transform:none}}
+</style></head><body>
+<form method="post" action="/login"><div class="logo">KP</div><h1>Kidd's ProWash</h1><p>Sign in to your leads.</p>
+${msg ? `<div class="err" role="alert">${msg}</div>` : ""}
+<label for="pw">Password</label><input id="pw" type="password" name="password" autocomplete="current-password" autofocus required>
+<button>Sign in</button></form></body></html>`;
 
 app.get("/login", (req, res) => res.send(loginPage(ownerToken ? "" : "Set DASHBOARD_PASSWORD on your host to sign in.")));
 app.post("/login", express.urlencoded({ extended: false }), (req, res) => {
   if (tooManyTries(req.ip)) return res.status(429).send(loginPage("Too many tries. Wait 15 minutes and try again."));
   const pw = String(req.body.password || "");
-  let token = null, home = "/";
+  let token = null;
   if (ownerToken && sameText(pw, DASHBOARD_PASSWORD)) token = ownerToken;
-  else if (checkPartnerPassword(pw)) { token = partnerToken(); home = "/partner"; }
+  else if (checkHashed(pw, quoConfig.team?.vaSalt, quoConfig.team?.vaHash)) token = vaToken();
+  else if (checkHashed(pw, quoConfig.pay?.partnerSalt, quoConfig.pay?.partnerHash)) token = partnerToken();
   if (!token) { noteFailure(req.ip); return res.status(401).send(loginPage("Wrong password.")); }
   const secure = req.secure ? "; Secure" : "";
   res.setHeader("Set-Cookie", `kpw_auth=${token}; HttpOnly; SameSite=Lax; Path=/; Max-Age=${60 * 60 * 24 * 90}${secure}`);
-  res.redirect(home);
+  res.redirect("/");
 });
 app.get("/logout", (req, res) => {
   res.setHeader("Set-Cookie", "kpw_auth=; Path=/; Max-Age=0");
   res.redirect("/login");
 });
 
-const requireAuth = (req, res, next) => { // owner only
+// allow("owner", "va") -> only those roles get through
+const allow = (...roles) => (req, res, next) => {
   const role = roleOf(req);
-  if (role === "owner") return next();
+  if (role && roles.includes(role)) { req.role = role; return next(); }
   if (req.path.startsWith("/api/")) return res.status(role ? 403 : 401).json({ error: role ? "Not allowed" : "Sign in again" });
-  res.redirect(role === "partner" ? "/partner" : "/login");
-};
-const requirePartner = (req, res, next) => { // lead guy, or the owner previewing his page
-  const role = roleOf(req);
-  if (role) { req.role = role; return next(); }
-  if (req.path.startsWith("/api/")) return res.status(401).json({ error: "Sign in again" });
-  res.redirect("/login");
+  res.redirect(role ? "/" : "/login");
 };
 
-app.get("/", requireAuth, (req, res) => res.sendFile(path.join(__dirname, "public", "dashboard.html")));
+// ----- the app (one page; the menu depends on who signed in) -----
+app.use("/assets", express.static(path.join(__dirname, "public", "assets"), { maxAge: "5m" }));
+app.get("/", allow("owner", "va", "partner"), (req, res) => {
+  res.setHeader("Cache-Control", "no-store");
+  res.sendFile(path.join(__dirname, "public", "app.html"));
+});
+app.get(["/partner", "/setup"], (req, res) => res.redirect(req.path === "/setup" ? "/#settings" : "/"));
 
-app.get("/api/leads", requireAuth, (req, res) => {
-  const pay = paySettings();
-  res.json({
-    leads, stages: STAGES, services: SERVICES, lostReasons: LOST_REASONS, connected: !!(phoneNumberId() && webhookKey()),
-    pay: { leadFee: pay.leadFee, rate: pay.rate, partnerName: pay.partnerName, partnerLogin: !!pay.partnerHash },
-    weeks: computeWeeks(leads, payouts, pay),
-  });
+app.get("/api/me", allow("owner", "va", "partner"), (req, res) => {
+  res.json({ role: req.role, name: whoIs(req.role), company: COMPANY, ownerName: ownerName(), partnerName: paySettings().partnerName });
+});
+
+// ----- leads (owner + VA) -----
+app.get("/api/leads", allow("owner", "va"), (req, res) => {
+  const out = { leads, stages: STAGES, services: SERVICES, lostReasons: LOST_REASONS, connected: !!(phoneNumberId() && webhookKey()) };
+  if (req.role === "owner") {
+    const pay = paySettings();
+    out.pay = { leadFee: pay.leadFee, rate: pay.rate, partnerName: pay.partnerName, partnerLogin: !!pay.partnerHash };
+    out.weeks = computeWeeks(leads, payouts, pay);
+  }
+  res.json(out);
+});
+
+app.post("/api/leads", allow("owner", "va"), express.json(), async (req, res) => {
+  const b = req.body || {};
+  if (!String(b.name || "").trim()) return res.status(400).json({ error: "Add the customer's name" });
+  const phone = b.phone ? toE164(b.phone) : null;
+  if (b.phone && !phone) return res.status(400).json({ error: "That phone number doesn't look right" });
+  const lead = newLead({ ...b, name: String(b.name).trim(), phone, fromLeadGuy: req.role === "owner" ? b.fromLeadGuy : true }, "manual");
+  note(lead, whoIs(req.role), "Added by hand");
+  leads.unshift(lead);
+  if (b.sendText && phone) await textLead(lead);
+  save();
+  res.json(lead);
+});
+
+const STAGE_LABEL = { new: "New", contacted: "Contacted", quoted: "Estimate sent", follow_up: "Follow up", won: "Won", lost: "Lost", bad_fit: "Not a good fit" };
+const usd = (n) => (n == null ? "none" : "$" + Number(n).toLocaleString("en-US", { maximumFractionDigits: 2 }));
+const dayLabel = (iso) => (iso ? new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric" }) : "none");
+
+app.patch("/api/leads/:id", allow("owner", "va"), express.json(), (req, res) => {
+  const lead = leads.find((l) => l.id === req.params.id);
+  if (!lead) return res.status(404).json({ error: "Lead not found" });
+  const b = req.body || {}, who = whoIs(req.role), before = { ...lead };
+  if ("stage" in b && STAGES.includes(b.stage) && b.stage !== lead.stage) {
+    lead.stage = b.stage;
+    lead.stageChangedAt = new Date().toISOString();
+    lead.closedAt = lead.stage === "won" ? new Date().toISOString() : null;
+  }
+  if ("closedAt" in b && lead.stage === "won") {
+    const iso = dateToIso(b.closedAt);
+    if (iso && (!lead.closedAt || ymd(lead.closedAt) !== b.closedAt)) lead.closedAt = iso;
+  }
+  if ("fromLeadGuy" in b && req.role === "owner") lead.fromLeadGuy = !!b.fromLeadGuy;
+  if ("followUpAt" in b) lead.followUpAt = dateToIso(b.followUpAt);
+  if (lead.stage !== "follow_up") lead.followUpAt = null;
+  if ("service" in b && SERVICES.includes(b.service)) lead.service = b.service;
+  if ("quote" in b) lead.quote = num(b.quote);
+  if ("wonAmount" in b) lead.wonAmount = num(b.wonAmount);
+  if ("lostReason" in b) lead.lostReason = LOST_REASONS.includes(b.lostReason) ? b.lostReason : null;
+  if ("notes" in b) lead.notes = String(b.notes ?? "").slice(0, 5000);
+  for (const f of ["name", "address", "request"]) if (f in b) lead[f] = String(b[f] ?? "").slice(0, 2000);
+  if ("name" in b) lead.firstName = lead.name.split(/\s+/)[0];
+  if ("phone" in b) { const p = toE164(b.phone); if (p) lead.phone = p; }
+
+  if (lead.stage !== before.stage) note(lead, who, `Status: ${STAGE_LABEL[before.stage]} → ${STAGE_LABEL[lead.stage]}`);
+  if (lead.followUpAt !== before.followUpAt && lead.followUpAt) note(lead, who, `Follow-up set for ${dayLabel(lead.followUpAt)}`);
+  if (lead.quote !== before.quote) note(lead, who, `Estimate: ${usd(lead.quote)}`);
+  if (lead.wonAmount !== before.wonAmount && lead.stage === "won") note(lead, who, `Job price: ${usd(lead.wonAmount)}`);
+  if (lead.lostReason !== before.lostReason && lead.lostReason) note(lead, who, `Lost reason: ${lead.lostReason}`);
+  if (lead.closedAt && before.closedAt && ymd(lead.closedAt) !== ymd(before.closedAt)) note(lead, who, `Closed date: ${dayLabel(lead.closedAt)}`);
+  if ((lead.notes || "") !== (before.notes || "")) note(lead, who, "Notes updated");
+  if (["name", "phone", "address", "request", "service"].some((f) => lead[f] !== before[f])) note(lead, who, "Details edited");
+  lead.updatedAt = new Date().toISOString();
+  save();
+  res.json(lead);
+});
+
+app.delete("/api/leads/:id", allow("owner"), (req, res) => {
+  const i = leads.findIndex((l) => l.id === req.params.id);
+  if (i === -1) return res.status(404).json({ error: "Lead not found" });
+  const [removed] = leads.splice(i, 1);
+  save();
+  res.json({ ok: true, lead: removed });
+});
+// Undo a delete: put the lead back exactly as it was.
+app.post("/api/leads/restore", allow("owner"), express.json({ limit: "1mb" }), (req, res) => {
+  const l = req.body?.lead;
+  if (!l || typeof l.id !== "string" || !l.createdAt || typeof l.name !== "string") return res.status(400).json({ error: "Nothing to restore" });
+  if (leads.some((x) => x.id === l.id)) return res.json(leads.find((x) => x.id === l.id));
+  leads.push(l);
+  leads.sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
+  save();
+  res.json(l);
 });
 
 // ----- lead guy pay (owner) -----
-app.post("/api/pay-settings", requireAuth, express.json(), (req, res) => {
+app.post("/api/pay-settings", allow("owner"), express.json(), (req, res) => {
   const b = req.body || {};
   const pay = { ...(quoConfig.pay || {}) };
   if ("leadFee" in b) { const v = num(b.leadFee); if (v === null || v > 1000) return res.status(400).json({ error: "Per-lead pay doesn't look right" }); pay.leadFee = v; }
-  if ("rate" in b) { const v = num(b.rate); if (v === null || v > 100) return res.status(400).json({ error: "Commission % must be between 0 and 100" }); pay.rate = v; }
+  if ("rate" in b) { const v = num(b.rate); if (v === null || v > 100) return res.status(400).json({ error: "Commission must be between 0 and 100%" }); pay.rate = v; }
   if ("partnerName" in b) pay.partnerName = String(b.partnerName).trim().slice(0, 60) || DEFAULT_PAY.partnerName;
   if (b.partnerPassword) {
-    const pw = String(b.partnerPassword);
-    if (pw.length < 6) return res.status(400).json({ error: "Use at least 6 characters for his password" });
-    if (DASHBOARD_PASSWORD && pw === DASHBOARD_PASSWORD) return res.status(400).json({ error: "His password can't be the same as yours" });
-    const { salt, hash } = hashPassword(pw);
+    const problem = passwordProblem(b.partnerPassword, [[quoConfig.team?.vaSalt, quoConfig.team?.vaHash]]);
+    if (problem) return res.status(400).json({ error: problem });
+    const { salt, hash } = hashPassword(b.partnerPassword);
     pay.partnerSalt = salt; pay.partnerHash = hash; // changing it signs him out everywhere
   }
   if (b.removePartnerLogin) { delete pay.partnerSalt; delete pay.partnerHash; }
@@ -420,7 +552,25 @@ app.post("/api/pay-settings", requireAuth, express.json(), (req, res) => {
   res.json({ leadFee: p.leadFee, rate: p.rate, partnerName: p.partnerName, partnerLogin: !!p.partnerHash });
 });
 
-app.post("/api/payouts", requireAuth, express.json(), (req, res) => {
+// ----- VA login (owner) -----
+app.post("/api/team", allow("owner"), express.json(), (req, res) => {
+  const b = req.body || {};
+  const team = { ...(quoConfig.team || {}) };
+  if ("vaName" in b) team.vaName = String(b.vaName).trim().slice(0, 60) || "VA";
+  if ("ownerName" in b) quoConfig.ownerName = String(b.ownerName).trim().slice(0, 60) || "Chase";
+  if (b.vaPassword) {
+    const problem = passwordProblem(b.vaPassword, [[quoConfig.pay?.partnerSalt, quoConfig.pay?.partnerHash]]);
+    if (problem) return res.status(400).json({ error: problem });
+    const { salt, hash } = hashPassword(b.vaPassword);
+    team.vaSalt = salt; team.vaHash = hash;
+  }
+  if (b.removeVaLogin) { delete team.vaSalt; delete team.vaHash; }
+  quoConfig.team = team;
+  saveConfig();
+  res.json({ vaName: vaName(), vaLogin: !!quoConfig.team.vaHash, ownerName: ownerName() });
+});
+
+app.post("/api/payouts", allow("owner"), express.json(), (req, res) => {
   const key = String(req.body?.weekStart || "");
   const week = computeWeeks(leads, payouts, paySettings()).find((w) => w.weekStart === key);
   if (!week) return res.status(404).json({ error: "Week not found" });
@@ -430,34 +580,35 @@ app.post("/api/payouts", requireAuth, express.json(), (req, res) => {
   savePayouts();
   res.json({ ok: true });
 });
-app.delete("/api/payouts/:weekStart", requireAuth, (req, res) => {
+app.delete("/api/payouts/:weekStart", allow("owner"), (req, res) => {
   payouts = payouts.filter((p) => p.weekStart !== req.params.weekStart);
   savePayouts();
   res.json({ ok: true });
 });
 
-// ----- lead guy's own page -----
+// ----- lead guy's view (lead guy, or the owner previewing it) -----
 const PARTNER_STATUS = { won: "Closed", lost: "Not closed", bad_fit: "Not a good fit", new: "In progress", contacted: "In progress", quoted: "In progress", follow_up: "In progress" };
-app.get("/partner", requirePartner, (req, res) => res.sendFile(path.join(__dirname, "public", "partner.html")));
-app.get("/api/partner", requirePartner, (req, res) => {
+export const shortName = (name) => {
+  const parts = String(name || "").trim().split(/\s+/).filter(Boolean);
+  if (!parts.length) return "Customer";
+  return parts.length > 1 ? `${parts[0]} ${parts[parts.length - 1][0].toUpperCase()}.` : parts[0];
+};
+app.get("/api/partner", allow("partner", "owner"), (req, res) => {
   const pay = paySettings();
-  // Only what he needs: no customer phone numbers, addresses, notes or messages.
+  // Only what he needs. No customer phone numbers, addresses, last names, notes or messages ever leave the server.
   const mine = leads.filter((l) => l.fromLeadGuy).map((l) => {
     const e = leadEarning(l, pay);
     return {
-      id: l.id, createdAt: l.createdAt, name: l.name, service: l.service,
+      id: l.id, createdAt: l.createdAt, name: shortName(l.name), service: l.service,
       status: PARTNER_STATUS[l.stage] || "In progress",
-      price: l.stage === "won" ? l.wonAmount : null, closedAt: l.closedAt,
+      price: l.stage === "won" ? l.wonAmount : null, closedAt: l.stage === "won" ? l.closedAt : null,
       fee: e.fee, commission: e.commission, earned: e.total,
     };
   });
-  res.json({
-    viewer: req.role, name: pay.partnerName, leadFee: pay.leadFee, rate: pay.rate,
-    leads: mine, weeks: computeWeeks(leads, payouts, pay),
-  });
+  res.json({ viewer: req.role, name: pay.partnerName, leadFee: pay.leadFee, rate: pay.rate, leads: mine, weeks: computeWeeks(leads, payouts, pay) });
 });
 
-// ----- one-tap Quo setup -----
+// ----- settings -----
 async function quo(method, p, body) {
   const r = await fetch(QUO_API + p, {
     method,
@@ -480,184 +631,85 @@ function findSigningKey(obj) {
   })(obj);
   return found;
 }
-const fmtUS = (e) => { const d = String(e || "").replace(/\D/g, "").slice(-10); return d.length === 10 ? `(${d.slice(0, 3)}) ${d.slice(3, 6)}-${d.slice(6)}` : String(e || ""); };
-const escHtml = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-const ago = (iso) => { if (!iso) return null; const m = Math.round((Date.now() - Date.parse(iso)) / 60000); return m < 1 ? "just now" : m < 60 ? `${m} min ago` : m < 2880 ? `${Math.round(m / 60)} h ago` : `${Math.round(m / 1440)} days ago`; };
+function fmtUS(e) { const d = String(e || "").replace(/\D/g, "").slice(-10); return d.length === 10 ? `(${d.slice(0, 3)}) ${d.slice(3, 6)}-${d.slice(6)}` : String(e || ""); }
+const quoError = (r) => `Quo said ${r.status}: ${r.json?.message || r.text.slice(0, 200)}`;
 
-function setupPage({ numbers = [], msg = "", err = "" }) {
-  const connected = phoneNumberId() && webhookKey();
-  const current = numbers.find((n) => n.id === phoneNumberId());
-  const lines = numbers.map((n) => `
-    <form method="post" action="/setup/connect" class="line ${n.id === phoneNumberId() ? "on" : ""}">
-      <input type="hidden" name="phoneNumberId" value="${escHtml(n.id)}">
-      <div><b>${escHtml(n.symbol || "")} ${escHtml(n.name || "Quo line")}</b><br><span>${escHtml(n.formattedNumber || n.phoneNumber || n.id)}</span></div>
-      <button>${n.id === phoneNumberId() ? "Reconnect" : "Use this line"}</button>
-    </form>`).join("");
-  return `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Connect Quo · Kidd's ProWash</title>
-<style>body{margin:0;background:#f4f7fb;font:15px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif;color:#0f172a}
-main{max-width:560px;margin:0 auto;padding:20px 16px}h1{font-size:20px;margin:0 0 4px}p{color:#64748b;margin:0 0 16px}
-.card{background:#fff;border:1px solid #e9eef5;border-radius:14px;padding:16px;margin-bottom:14px}
-.line{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px 0;border-top:1px solid #f1f5f9}
-.line:first-of-type{border-top:0}.line span{color:#64748b;font-size:14px}.line.on b{color:#0b6bcb}
-button{border:0;border-radius:9px;background:#0b6bcb;color:#fff;font-weight:600;padding:10px 14px;font-size:14px;white-space:nowrap}
-.btn2{background:#fff;color:#0f172a;border:1px solid #e2e8f0}.ok{background:#e8f7ee;color:#166534;border-color:#bbf7d0}
-.bad{background:#fdecec;color:#991b1b;border-color:#fecaca;word-break:break-word}.st{display:flex;justify-content:space-between;padding:4px 0}
-.st span:first-child{color:#64748b}a{color:#0b6bcb}</style>
-<main><h1>Settings</h1><p>Kidd's ProWash lead app</p>
-${msg ? `<div class="card ok">${msg}</div>` : ""}${err ? `<div class="card bad">${err}</div>` : ""}
-<div class="card">
-  <div class="st"><span>Status</span><b style="color:${connected ? "#16a34a" : "#b45309"}">${connected ? "Connected" : "Not connected yet"}</b></div>
-  ${connected ? `<div class="st"><span>Line</span><span>${escHtml(current ? `${current.name} ${current.formattedNumber || ""}` : quoConfig.phoneNumber || phoneNumberId())}</span></div>` : ""}
-  <div class="st"><span>Last message from Quo</span><span>${ago(webhookStatus.lastReceivedAt) || "none yet"}</span></div>
-  <div class="st"><span>Lead source numbers</span><span style="text-align:right">${leadSources().length ? leadSources().map((n) => escHtml(fmtUS(n))).join("<br>") : "any number"}</span></div>
-  ${connected && quoConfig.webhookId ? `<form method="post" action="/setup/test" style="margin-top:10px"><button class="btn2">Send a test from Quo</button></form>` : ""}
-</div>
-<h2 style="font-size:16px;margin:22px 0 4px">Lead source numbers</h2><p>Only texts from these numbers are read as new leads. Put each number on its own line. Leave it empty to accept leads from any number.</p>
-<form method="post" action="/setup/lead-sources" class="card">
-  <textarea name="numbers" rows="3" inputmode="tel" style="width:100%;box-sizing:border-box;padding:10px 12px;border:1px solid #cbd5e1;border-radius:9px;font:inherit;font-size:16px" placeholder="(540) 739-7886">${escHtml(leadSources().map(fmtUS).join("\n"))}</textarea>
-  <div style="display:flex;justify-content:flex-end;margin-top:10px"><button type="submit">Save numbers</button></div>
-</form>
-<h2 style="font-size:16px;margin:22px 0 4px">Intro text</h2><p>Sent to every new lead the moment they come in. <b>{firstName}</b> becomes their first name.</p>
-<form method="post" action="/setup/message" class="card">
-  <textarea name="message" id="msg" maxlength="480" rows="4" style="width:100%;box-sizing:border-box;padding:10px 12px;border:1px solid #cbd5e1;border-radius:9px;font:inherit;font-size:16px;resize:vertical">${escHtml(messageTemplate())}</textarea>
-  <div style="color:#64748b;font-size:13px;margin:8px 0 4px">Preview</div>
-  <div id="pv" style="background:#e8f0fb;border-radius:14px 14px 14px 4px;padding:10px 12px;white-space:pre-wrap"></div>
-  <div id="cc" style="color:#64748b;font-size:12px;margin:6px 0 12px"></div>
-  <div style="display:flex;gap:8px;justify-content:space-between;flex-wrap:wrap">
-    <button type="submit" name="reset" value="1" class="btn2" ${quoConfig.messageTemplate ? "" : "disabled style=\"opacity:.5\""}>Reset to original</button>
-    <button type="submit">Save text</button>
-  </div>
-</form>
-<script>
-const m=document.getElementById("msg"),pv=document.getElementById("pv"),cc=document.getElementById("cc");
-function up(){const t=m.value.split("{firstName}").join("Victor");pv.textContent=t||" ";const n=t.length;
-cc.textContent=n+" characters"+(n>160?" · sends as "+Math.ceil(n/153)+" texts":"")+(m.value.includes("{firstName}")?"":" · tip: add {firstName} to use their name");}
-m.addEventListener("input",up);up();
-</script>
-<h2 style="font-size:16px;margin:22px 0 4px">Quo line</h2><p>The line your leads come in on.</p>
-<div class="card">${lines || "No Quo lines found."}</div>
-<h2 style="font-size:16px;margin:22px 0 4px">Recent activity</h2><p>Every message Quo sent to the app, newest first.</p>
-<div class="card">${activity.length ? activity.slice(0, 25).map((e) => `<div style="padding:9px 0;border-top:1px solid #f1f5f9">
-  <div style="display:flex;justify-content:space-between;gap:8px"><b style="color:${e.ok ? "#0f172a" : "#b42318"};font-size:14px">${escHtml(e.result)}</b><span style="color:#64748b;font-size:12px;white-space:nowrap">${escHtml(ago(e.at) || "")}</span></div>
-  ${e.from ? `<div style="color:#64748b;font-size:13px">From ${escHtml(e.from)}</div>` : ""}
-  ${e.text ? `<div style="color:#475569;font-size:13px;white-space:pre-wrap;word-break:break-word">${escHtml(e.text)}</div>` : ""}</div>`).join("") : "Nothing yet. Messages that reach the app from Quo will show up here."}</div>
-<p><a href="/">← Back to leads</a></p></main></html>`;
-}
-
-app.get("/setup", requireAuth, async (req, res) => {
-  if (!QUO_API_KEY) return res.send(setupPage({ err: "QUO_API_KEY isn't set in Render's Environment settings yet." }));
-  const r = await quo("GET", "/phone-numbers");
-  const numbers = r.json?.data || [];
-  const msg = req.query.sources ? "Lead source numbers saved. They apply to the next text that comes in." : req.query.saved ? "Intro text saved. New leads will get this version." : req.query.ok ? "Connected. New leads will now get the intro text automatically."
-    : req.query.tested ? "Test sent. Refresh in a few seconds: “Last message from Quo” should say just now." : "";
-  res.send(setupPage({ numbers, msg, err: r.ok ? "" : `Quo said ${r.status}: ${escHtml(r.json?.message || r.text.slice(0, 200))}. Check QUO_API_KEY.` }));
+app.get("/api/settings", allow("owner", "va"), (req, res) => {
+  const out = {
+    message: messageTemplate(), defaultMessage: DEFAULT_MESSAGE, customMessage: !!quoConfig.messageTemplate,
+    fromLine: quoConfig.phoneNumber ? fmtUS(quoConfig.phoneNumber) : null, company: COMPANY,
+  };
+  if (req.role === "owner") {
+    const pay = paySettings();
+    Object.assign(out, {
+      connected: !!(phoneNumberId() && webhookKey()), quoKeySet: !!QUO_API_KEY, canTest: !!quoConfig.webhookId,
+      line: phoneNumberId() ? { id: phoneNumberId(), name: quoConfig.name || "Quo line", number: quoConfig.phoneNumber ? fmtUS(quoConfig.phoneNumber) : null } : null,
+      lastReceivedAt: webhookStatus.lastReceivedAt,
+      leadSources: leadSources().map(fmtUS),
+      activity: activity.slice(0, 30),
+      pay: { leadFee: pay.leadFee, rate: pay.rate, partnerName: pay.partnerName, partnerLogin: !!pay.partnerHash },
+      team: { vaName: vaName(), vaLogin: !!quoConfig.team?.vaHash, ownerName: ownerName() },
+    });
+  }
+  res.json(out);
 });
 
-app.post("/setup/connect", requireAuth, express.urlencoded({ extended: false }), async (req, res) => {
-  const id = String(req.body.phoneNumberId || "");
-  const numbersRes = await quo("GET", "/phone-numbers");
-  const numbers = numbersRes.json?.data || [];
-  const line = numbers.find((n) => n.id === id);
-  if (!line) return res.send(setupPage({ numbers, err: "That line wasn't found in Quo." }));
+app.post("/api/settings/message", allow("owner", "va"), express.json(), (req, res) => {
+  const b = req.body || {};
+  if (b.reset) delete quoConfig.messageTemplate;
+  else {
+    const text = String(b.message || "").trim();
+    if (!text) return res.status(400).json({ error: "The text can't be empty" });
+    if (text.length > 480) return res.status(400).json({ error: "Keep it under 480 characters" });
+    quoConfig.messageTemplate = text;
+  }
+  saveConfig();
+  res.json({ message: messageTemplate(), customMessage: !!quoConfig.messageTemplate });
+});
 
+app.post("/api/settings/lead-sources", allow("owner"), express.json(), (req, res) => {
+  const list = Array.isArray(req.body?.numbers) ? req.body.numbers : String(req.body?.numbers || "").split(/[\n,;]+/);
+  const raw = list.map((x) => String(x).trim()).filter(Boolean);
+  const bad = raw.filter((x) => !toE164(x));
+  if (bad.length) return res.status(400).json({ error: `These don't look like US phone numbers: ${bad.join(", ")}` });
+  quoConfig.leadSources = [...new Set(raw.map(toE164))];
+  saveConfig();
+  res.json({ leadSources: leadSources().map(fmtUS) });
+});
+
+app.get("/api/settings/quo-lines", allow("owner"), async (req, res) => {
+  if (!QUO_API_KEY) return res.status(400).json({ error: "QUO_API_KEY isn't set in Render yet" });
+  const r = await quo("GET", "/phone-numbers");
+  if (!r.ok) return res.status(502).json({ error: quoError(r) });
+  res.json({ lines: (r.json?.data || []).map((n) => ({ id: n.id, name: n.name || "Quo line", number: fmtUS(n.phoneNumber || n.formattedNumber) })) });
+});
+
+app.post("/api/settings/quo-connect", allow("owner"), express.json(), async (req, res) => {
+  const id = String(req.body?.phoneNumberId || "");
+  const lines = await quo("GET", "/phone-numbers");
+  const line = (lines.json?.data || []).find((n) => n.id === id);
+  if (!line) return res.status(404).json({ error: "That line wasn't found in Quo" });
   const url = `${req.protocol}://${req.get("host")}/webhooks/quo`;
   // Remove any earlier webhook pointing at this app so leads aren't delivered twice.
   const existing = await quo("GET", "/webhooks");
   for (const w of existing.json?.data || []) if (w.url === url) await quo("DELETE", `/webhooks/${w.id}`);
-
-  const created = await quo("POST", "/webhooks", {
-    url, events: ["message.received"], resourceIds: [id], label: "Kidd's ProWash speed-to-lead",
-  });
-  if (!created.ok) return res.send(setupPage({ numbers, err: `Quo said ${created.status}: ${escHtml(created.json?.message || created.text.slice(0, 300))}` }));
+  const created = await quo("POST", "/webhooks", { url, events: ["message.received"], resourceIds: [id], label: "Kidd's ProWash speed-to-lead" });
+  if (!created.ok) return res.status(502).json({ error: quoError(created) });
   const key = findSigningKey(created.json);
-  if (!key) return res.send(setupPage({ numbers, err: `Quo created the connection but didn't return a signing key. Send this to Claude: ${escHtml(created.text.slice(0, 600))}` }));
-
+  if (!key) return res.status(502).json({ error: "Quo made the connection but didn't send a signing key back" });
   quoConfig = {
     ...quoConfig,
-    phoneNumberId: id, phoneNumber: line.formattedNumber || line.phoneNumber, name: line.name,
+    phoneNumberId: id, phoneNumber: line.phoneNumber || line.formattedNumber, name: line.name,
     webhookId: created.json?.data?.id || created.json?.id || null, webhookKey: key, connectedAt: new Date().toISOString(),
   };
   saveConfig();
-  res.redirect("/setup?ok=1");
+  res.json({ ok: true, line: { id, name: line.name, number: fmtUS(line.phoneNumber || line.formattedNumber) } });
 });
 
-app.post("/setup/lead-sources", requireAuth, express.urlencoded({ extended: false }), async (req, res) => {
-  const raw = String(req.body.numbers || "").split(/[\n,;]+/).map((x) => x.trim()).filter(Boolean);
-  const bad = raw.filter((x) => !toE164(x));
-  if (bad.length) {
-    const numbers = (await quo("GET", "/phone-numbers")).json?.data || [];
-    return res.send(setupPage({ numbers, err: `These don't look like US phone numbers: ${escHtml(bad.join(", "))}. Nothing was changed.` }));
-  }
-  quoConfig.leadSources = [...new Set(raw.map(toE164))];
-  saveConfig();
-  res.redirect("/setup?sources=1");
-});
-
-app.post("/setup/message", requireAuth, express.urlencoded({ extended: false }), async (req, res) => {
-  const text = String(req.body.message || "").trim().slice(0, 480);
-  if (req.body.reset) delete quoConfig.messageTemplate;
-  else if (text) quoConfig.messageTemplate = text;
-  saveConfig();
-  res.redirect("/setup?saved=1");
-});
-
-app.post("/setup/test", requireAuth, async (req, res) => {
-  if (!quoConfig.webhookId) return res.redirect("/setup");
+app.post("/api/settings/quo-test", allow("owner"), async (req, res) => {
+  if (!quoConfig.webhookId) return res.status(400).json({ error: "Connect a Quo line first" });
   const r = await quo("POST", `/webhooks/${quoConfig.webhookId}/events/test`, { eventType: "message.received" });
-  if (!r.ok) {
-    const numbers = (await quo("GET", "/phone-numbers")).json?.data || [];
-    return res.send(setupPage({ numbers, err: `Test failed, Quo said ${r.status}: ${escHtml(r.json?.message || r.text.slice(0, 200))}` }));
-  }
-  res.redirect("/setup?tested=1");
-});
-
-app.post("/api/leads", requireAuth, express.json(), async (req, res) => {
-  const b = req.body || {};
-  if (!b.name) return res.status(400).json({ error: "Name is required" });
-  const phone = b.phone ? toE164(b.phone) : null;
-  if (b.phone && !phone) return res.status(400).json({ error: "That phone number doesn't look right" });
-  const lead = newLead({ ...b, phone }, "manual");
-  leads.unshift(lead);
-  if (b.sendText && phone) await textLead(lead);
-  save();
-  res.json(lead);
-});
-
-app.patch("/api/leads/:id", requireAuth, express.json(), (req, res) => {
-  const lead = leads.find((l) => l.id === req.params.id);
-  if (!lead) return res.status(404).json({ error: "Lead not found" });
-  const b = req.body || {};
-  if ("stage" in b && STAGES.includes(b.stage) && b.stage !== lead.stage) {
-    lead.stage = b.stage;
-    lead.stageChangedAt = new Date().toISOString();
-    lead.closedAt = lead.stage === "won" ? new Date().toISOString() : null;
-  }
-  if ("closedAt" in b && lead.stage === "won") {
-    const iso = dateToIso(b.closedAt);
-    if (iso && (!lead.closedAt || ymd(lead.closedAt) !== b.closedAt)) lead.closedAt = iso;
-  }
-  if ("fromLeadGuy" in b) lead.fromLeadGuy = !!b.fromLeadGuy;
-  if ("followUpAt" in b) lead.followUpAt = dateToIso(b.followUpAt);
-  if (lead.stage !== "follow_up") lead.followUpAt = null;
-  if ("service" in b && SERVICES.includes(b.service)) lead.service = b.service;
-  if ("quote" in b) lead.quote = num(b.quote);
-  if ("wonAmount" in b) lead.wonAmount = num(b.wonAmount);
-  if ("lostReason" in b) lead.lostReason = LOST_REASONS.includes(b.lostReason) ? b.lostReason : null;
-  if ("notes" in b) lead.notes = String(b.notes).slice(0, 5000);
-  for (const f of ["name", "address", "request"]) if (f in b) lead[f] = String(b[f]).slice(0, 2000);
-  if ("name" in b) lead.firstName = lead.name.split(/\s+/)[0];
-  if ("phone" in b) { const p = toE164(b.phone); if (p) lead.phone = p; }
-  lead.updatedAt = new Date().toISOString();
-  save();
-  res.json(lead);
-});
-
-app.delete("/api/leads/:id", requireAuth, (req, res) => {
-  const i = leads.findIndex((l) => l.id === req.params.id);
-  if (i === -1) return res.status(404).json({ error: "Lead not found" });
-  leads.splice(i, 1);
-  save();
+  if (!r.ok) return res.status(502).json({ error: quoError(r) });
   res.json({ ok: true });
 });
 

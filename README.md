@@ -29,33 +29,35 @@ Switch between Today, 7, 30, 90 days or All. Use **+ Add lead** for leads that c
 another way, like a phone call, and optionally send them the intro text. Leads are
 sorted into a service automatically from what they asked for, and you can change it.
 
-## CEO dashboard
+## The app
 
-- **Overview:** revenue, what you keep after paying the lead guy, what he's paid, close rate, leads,
-  jobs closed, average job, open estimates, revenue per lead, cost per job, days to close, charts,
-  funnel, lost reasons, results by service, lead guy return, and follow-ups. Pick any period
-  (this week, last month, this year, custom). Arrows compare with the period before.
-- **Leads:** every lead, filtered by status (open, won, lost…), service, source, received or closed
-  date, and search; sort by date, price or name; export to CSV.
-- **Payouts:** lead guy pay week by week (Sun–Sat, paid the Sunday after), ready-to-pay weeks with a
-  Mark paid button, monthly and yearly totals, CSV export, and his settings ($ per lead, commission %,
-  his login password).
+One web app, styled to match ReWash Club. What you see depends on who signs in:
 
-## Lead guy login
+| Login | Menu |
+|---|---|
+| **Owner** (DASHBOARD_PASSWORD) | Overview · Leads · Payouts · Settings |
+| **VA** (set in Settings → Team) | Leads · Follow-ups · Settings (text wording only) |
+| **Lead guy** (set in Settings → Team) | My pay · My leads |
 
-Set his password on the Payouts tab. He signs in at the same address with his own password and only
-sees his page: this Sunday's payout so far, anything not paid yet, paid this month and year, weekly
-and monthly history, and his leads (name, service, status, job price, what he earned). He can't see
-customer phone numbers, addresses or notes, and can't change anything.
+- **Overview:** six tiles (revenue, you keep, close rate, average job, leads, won jobs) with change
+  vs the period before; revenue by day/week/month; results by service; why jobs are lost; leads
+  that need a follow-up. Tapping a tile opens the exact leads behind it.
+- **Leads:** search, status chips with counts, a Filters sheet (status, service, date added,
+  follow-up date, lost reason, source), sorting, saved views and spreadsheet export. Tap a lead to
+  open it: Call / Text / Directions, status, follow-up date, estimate, job price, lost reason, the
+  instant text that went out, notes, and a history of every change.
+- **Follow-ups (VA):** overdue, today, upcoming and undated follow-ups.
+- **Payouts:** lead guy pay week by week (Sun–Sat, paid the Sunday after) with Mark paid and
+  Undo, plus monthly and yearly totals.
+- **Settings:** instant text wording (with {first_name}, {service}, {company}), lead source
+  numbers, Quo line connection and test, team logins and pay rates, and recent Quo activity.
+- **Lead guy:** sees only his pay and his leads as first name + last initial, service, status,
+  job price and what he earned. Phone numbers, addresses, notes and messages never leave the
+  server for his login.
 
 Pay rules: $5 for every lead he sends (counted the week it comes in) + 12% of the job price for every
-job marked Won (counted the week it's marked Won). Leads you add by hand only count if
+job marked Won (counted the week it's marked Won). Leads added by hand count only if
 "Came from the lead guy" is checked.
-
-## Settings page
-
-Tap **Settings** on the dashboard to connect your Quo line with one tap, send a test,
-and edit the intro text (with a live preview). Changes apply to the next lead.
 
 ## What the lead text must look like
 
