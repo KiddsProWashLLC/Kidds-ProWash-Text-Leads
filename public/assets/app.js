@@ -43,9 +43,12 @@ const addD = (d, n) => { const x = new Date(d); x.setDate(x.getDate() + n); retu
 const wkStart = (d) => { const x = sod(d); x.setDate(x.getDate() - x.getDay()); return x; };
 const ymdL = (d) => { const x = new Date(d); return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, "0")}-${String(x.getDate()).padStart(2, "0")}`; };
 const fromYmd = (s) => { const [y, m, d] = String(s).split("-").map(Number); return new Date(y, m - 1, d); };
-const fmtD = (d) => d ? new Date(d).toLocaleDateString("en-US", { month: "short", day: "numeric" }) : "—";
-const fmtDY = (d) => d ? new Date(d).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }) : "—";
-const fmtDT = (d) => d ? new Date(d).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : "—";
+// Everything is shown and decided in Eastern time, whatever time zone the phone is in.
+const ET = "America/New_York";
+const etYmd = (d) => new Date(d).toLocaleDateString("en-CA", { timeZone: ET });
+const fmtD = (d) => d ? new Date(d).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: ET }) : "—";
+const fmtDY = (d) => d ? new Date(d).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: ET }) : "—";
+const fmtDT = (d) => d ? new Date(d).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZone: ET }) : "—";
 const ago = (iso) => { const m = Math.round((Date.now() - Date.parse(iso)) / 6e4); if (m < 1) return "just now"; if (m < 60) return `${m}m ago`; const h = Math.round(m / 60); if (h < 24) return `${h}h ago`; const d = Math.round(h / 24); return d < 30 ? `${d}d ago` : fmtD(iso); };
 const fmtPhone = (p) => { const d = String(p || "").replace(/\D/g, "").slice(-10); return d.length === 10 ? `(${d.slice(0, 3)}) ${d.slice(3, 6)}-${d.slice(6)}` : (p || ""); };
 const initials = (n) => String(n || "?").trim().split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0].toUpperCase()).join("") || "?";
@@ -70,8 +73,8 @@ const today0 = () => sod(new Date());
 const fuState = (l) => {
   if (l.stage !== "follow_up") return null;
   if (!l.followUpAt) return "none";
-  const d = sod(l.followUpAt), t = today0();
-  return d < t ? "overdue" : +d === +t ? "today" : "upcoming";
+  const d = etYmd(l.followUpAt), t = etYmd(new Date());
+  return d < t ? "overdue" : d === t ? "today" : "upcoming";
 };
 const replied = (l) => l.stage === "follow_up" && l.seq?.status === "replied";
 function seqPill(l) {
@@ -568,7 +571,7 @@ function exportLeads() {
   const F = leadsState(), rows = sortLeads(filteredLeads(F), F.sort), owner = S.role === "owner";
   downloadCsv(`kidds-prowash-leads-${ymdL(new Date())}.csv`, [
     ["Added", "Name", "Phone", "Address", "Service", "What they want", "Status", "Follow-up", "Estimate", "Job price", "Closed", "Lost reason", "Notes", "Instant text", ...(owner ? ["From lead guy", "Lead guy earns"] : [])],
-    ...rows.map((l) => [ymdL(l.createdAt), l.name, fmtPhone(l.phone), l.address, l.service, l.request, STAGE[l.stage][0], l.followUpAt ? ymdL(l.followUpAt) : "", l.quote ?? "", l.stage === "won" ? l.wonAmount ?? "" : "", l.closedAt ? ymdL(l.closedAt) : "", l.lostReason || "", l.notes || "", l.text?.status || "", ...(owner ? [l.fromLeadGuy ? "Yes" : "No", earning(l) || ""] : [])]),
+    ...rows.map((l) => [etYmd(l.createdAt), l.name, fmtPhone(l.phone), l.address, l.service, l.request, STAGE[l.stage][0], l.followUpAt ? etYmd(l.followUpAt) : "", l.quote ?? "", l.stage === "won" ? l.wonAmount ?? "" : "", l.closedAt ? etYmd(l.closedAt) : "", l.lostReason || "", l.notes || "", l.text?.status || "", ...(owner ? [l.fromLeadGuy ? "Yes" : "No", earning(l) || ""] : [])]),
   ]);
 }
 function openLeadFilters() {
@@ -804,7 +807,7 @@ function viewMyLeads() {
       : emptyHtml("inbox", D.leads.length ? "Nothing here" : "No leads yet", D.leads.length ? "Try another filter or search." : "Leads you send show up here with what you earned.");
     $("#mMoreRows")?.addEventListener("click", () => { F.shown += 50; draw(); });
   };
-  $("#mMore").addEventListener("click", (e) => openMenu(e.currentTarget, `<button data-m="export">${ic("download")}Export to spreadsheet</button>`, () => downloadCsv("my-leads.csv", [["Date", "Name", "Service", "Status", "Job price", "Lead pay", "Commission", "You earn"], ...D.leads.filter(pass).map((l) => [ymdL(l.createdAt), l.name, l.service, l.status, l.price ?? "", l.fee, l.commission, l.earned])])));
+  $("#mMore").addEventListener("click", (e) => openMenu(e.currentTarget, `<button data-m="export">${ic("download")}Export to spreadsheet</button>`, () => downloadCsv("my-leads.csv", [["Date", "Name", "Service", "Status", "Job price", "Lead pay", "Commission", "You earn"], ...D.leads.filter(pass).map((l) => [etYmd(l.createdAt), l.name, l.service, l.status, l.price ?? "", l.fee, l.commission, l.earned])])));
   draw();
 }
 
@@ -1039,10 +1042,10 @@ function openLead(id) {
       ${!isNew ? `<div class="qa">${phone ? `<a class="btn" href="tel:${esc(phone)}">${ic("phone")}Call</a><a class="btn" href="sms:${esc(phone)}">${ic("text")}Text</a>` : ""}${l.address ? `<a class="btn" target="_blank" rel="noopener" href="https://maps.apple.com/?daddr=${encodeURIComponent(l.address)}">${ic("nav")}Directions</a>` : ""}</div>` : ""}
       <div class="dsec"><h3>Status</h3><div class="opts" id="ldStages">${STAGE_ORDER.map((k) => `<button type="button" class="opt" data-st="${k}" aria-pressed="${stage === k}">${STAGE[k][0]}</button>`).join("")}</div></div>
       <div class="fgrid">
-        <div class="field full" id="fuWrap"><label for="ldFu">Follow-up date</label><input class="inp" type="date" id="ldFu" value="${l?.followUpAt ? ymdL(l.followUpAt) : ""}"></div>
+        <div class="field full" id="fuWrap"><label for="ldFu">Follow-up date</label><input class="inp" type="date" id="ldFu" value="${l?.followUpAt ? etYmd(l.followUpAt) : ""}"></div>
         <div class="field"><label for="ldQuote">Estimate</label><div class="box"><span>$</span><input id="ldQuote" inputmode="decimal" placeholder="0" value="${l?.quote ?? ""}"></div></div>
         <div class="field" id="priceWrap"><label for="ldPrice">Job price</label><div class="box"><span>$</span><input id="ldPrice" inputmode="decimal" placeholder="0" value="${l?.wonAmount ?? ""}"></div></div>
-        <div class="field" id="closedWrap"><label for="ldClosed">Closed on</label><input class="inp" type="date" id="ldClosed" value="${l?.closedAt ? ymdL(l.closedAt) : ymdL(new Date())}"></div>
+        <div class="field" id="closedWrap"><label for="ldClosed">Closed on</label><input class="inp" type="date" id="ldClosed" max="${etYmd(new Date())}" value="${l?.closedAt ? etYmd(l.closedAt) : etYmd(new Date())}"></div>
         <div class="field full" id="lostWrap"><label for="ldLost">Why we lost it</label><select id="ldLost"><option value="">Pick a reason</option>${D.lostReasons.map((r) => `<option ${l?.lostReason === r ? "selected" : ""}>${esc(r)}</option>`).join("")}</select></div>
       </div>
       ${!isNew && (l.seq || l.stage === "follow_up") ? seqSection(l) : ""}
@@ -1071,11 +1074,11 @@ function openLead(id) {
     $("#closedWrap", el).classList.toggle("hide", stage !== "won");
     $("#lostWrap", el).classList.toggle("hide", stage !== "lost");
     if (stage === "won" && !$("#ldPrice", el).value && $("#ldQuote", el).value) $("#ldPrice", el).value = $("#ldQuote", el).value;
-    if (stage === "follow_up" && !$("#ldFu", el).value) $("#ldFu", el).value = ymdL(addD(today0(), 1));
+    if (stage === "follow_up" && !$("#ldFu", el).value) $("#ldFu", el).value = etYmd(Date.now() + 864e5);
     const hint = $("#seqHint", el), fon = D.followups?.enabled;
     const willStart = stage === "follow_up" && (isNew || l.stage !== "follow_up") && fon && ($("#ldPhone", el).value.replace(/\D/g, "").length >= 10);
     const fuVal = $("#ldFu", el).value;
-    const willRestart = !willStart && !isNew && stage === "follow_up" && l.stage === "follow_up" && fon && l.seq && l.seq.status !== "active" && fuVal && fuVal !== (l.followUpAt ? ymdL(l.followUpAt) : "");
+    const willRestart = !willStart && !isNew && stage === "follow_up" && l.stage === "follow_up" && fon && l.seq && l.seq.status !== "active" && fuVal && fuVal !== (l.followUpAt ? etYmd(l.followUpAt) : "");
     hint.classList.toggle("hide", !willStart && !willRestart);
     if (willStart) hint.textContent = `Saving starts ${D.followups.count} follow-up text${D.followups.count === 1 ? "" : "s"} on the follow-up date. They stop as soon as the customer replies.`;
     if (willRestart) hint.textContent = `Saving starts the follow-up texts over on ${fmtD(fromYmd(fuVal))}. They stop again if the customer replies.`;
@@ -1117,7 +1120,7 @@ function openLead(id) {
         closeLayer(); await refresh();
         toast(created.text?.status === "sent" ? `${created.name} added and texted` : `${created.name} added`);
       } else {
-        const prev = { stage: l.stage, quote: l.quote ?? "", wonAmount: l.wonAmount ?? "", followUpAt: l.followUpAt ? ymdL(l.followUpAt) : "", lostReason: l.lostReason, closedAt: l.closedAt ? ymdL(l.closedAt) : undefined, name: l.name, phone: l.phone, address: l.address, service: l.service, request: l.request, notes: l.notes, fromLeadGuy: l.fromLeadGuy };
+        const prev = { stage: l.stage, quote: l.quote ?? "", wonAmount: l.wonAmount ?? "", followUpAt: l.followUpAt ? etYmd(l.followUpAt) : "", lostReason: l.lostReason, closedAt: l.closedAt ? etYmd(l.closedAt) : undefined, name: l.name, phone: l.phone, address: l.address, service: l.service, request: l.request, notes: l.notes, fromLeadGuy: l.fromLeadGuy };
         const changedStage = b.stage !== l.stage;
         await api(`/api/leads/${l.id}`, { method: "PATCH", body: b });
         closeLayer(); await refresh();

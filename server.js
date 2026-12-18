@@ -164,7 +164,9 @@ function load() {
         ...l,
         fromLeadGuy: l.fromLeadGuy ?? l.source === "auto",
         closedAt: l.stage === "won" ? (l.closedAt || l.stageChangedAt || l.createdAt) : null,
-      }));
+      }))
+      // A closed date can't be in the future (a phone in another time zone once filled in "tomorrow").
+      .map((l) => (l.closedAt && Date.parse(l.closedAt) > Date.now() + 3600e3 ? { ...l, closedAt: l.stageChangedAt && Date.parse(l.stageChangedAt) <= Date.now() ? l.stageChangedAt : new Date().toISOString() } : l));
   } catch { leads = []; }
 }
 
@@ -195,7 +197,7 @@ function newLead(fields, source) {
     source,
     text: null,
     stage, stageChangedAt: now,
-    closedAt: stage === "won" ? (dateToIso(fields.closedAt) || now) : null,
+    closedAt: stage === "won" ? ((dateToIso(fields.closedAt) && Date.parse(dateToIso(fields.closedAt)) <= Date.now() ? dateToIso(fields.closedAt) : null) || now) : null,
     followUpAt: stage === "follow_up" ? dateToIso(fields.followUpAt) : null,
     fromLeadGuy: source === "auto" ? true : !!fields.fromLeadGuy,
     quote: num(fields.quote), wonAmount: num(fields.wonAmount),
@@ -604,7 +606,8 @@ app.patch("/api/leads/:id", allow("owner", "va"), express.json(), (req, res) => 
     lead.closedAt = lead.stage === "won" ? new Date().toISOString() : null;
   }
   if ("closedAt" in b && lead.stage === "won") {
-    const iso = dateToIso(b.closedAt);
+    let iso = dateToIso(b.closedAt);
+    if (iso && Date.parse(iso) > Date.now()) iso = ymd(new Date()) === b.closedAt ? new Date().toISOString() : null; // never in the future
     if (iso && (!lead.closedAt || ymd(lead.closedAt) !== b.closedAt)) lead.closedAt = iso;
   }
   if ("fromLeadGuy" in b && req.role === "owner") lead.fromLeadGuy = !!b.fromLeadGuy;
