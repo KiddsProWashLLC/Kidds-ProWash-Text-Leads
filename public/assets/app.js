@@ -1018,7 +1018,7 @@ function seqSection(l) {
   let line = "", btn = "";
   if (!q) { line = on ? "No follow-up texts for this lead yet." : "Follow-up texts are turned off in Settings."; btn = on && l.phone ? `<button type="button" class="btn sm" data-seq="start">${ic("text")}Start follow-up texts</button>` : ""; }
   else if (q.status === "active") { line = `Next: ${esc(fmtDT(q.nextAt))} · text ${q.step + 1} of ${S.data.followups?.count || q.step + 1}`; btn = `<button type="button" class="btn sm danger" data-seq="stop">Stop follow-up texts</button>`; }
-  else if (q.status === "replied") line = `They replied ${esc(fmtDT(q.repliedAt))}. Take it from here in Quo.`;
+  else if (q.status === "replied") { line = `They replied ${esc(fmtDT(q.repliedAt))}. If they go quiet, pick a new follow-up date to start the texts again.`; btn = on && l.stage === "follow_up" && l.phone ? `<button type="button" class="btn sm" data-seq="start">Start again now</button>` : ""; }
   else if (q.status === "done") { line = `All ${sent.length} texts sent, no reply yet.`; btn = on && l.stage === "follow_up" ? `<button type="button" class="btn sm" data-seq="start">Start again</button>` : ""; }
   else { line = esc(q.reason || "Stopped."); btn = on && l.stage === "follow_up" && l.phone ? `<button type="button" class="btn sm" data-seq="start">Start again</button>` : ""; }
   return `<div class="dsec"><h3>Follow-up texts</h3><div class="sms">
@@ -1074,8 +1074,11 @@ function openLead(id) {
     if (stage === "follow_up" && !$("#ldFu", el).value) $("#ldFu", el).value = ymdL(addD(today0(), 1));
     const hint = $("#seqHint", el), fon = D.followups?.enabled;
     const willStart = stage === "follow_up" && (isNew || l.stage !== "follow_up") && fon && ($("#ldPhone", el).value.replace(/\D/g, "").length >= 10);
-    hint.classList.toggle("hide", !willStart);
+    const fuVal = $("#ldFu", el).value;
+    const willRestart = !willStart && !isNew && stage === "follow_up" && l.stage === "follow_up" && fon && l.seq && l.seq.status !== "active" && fuVal && fuVal !== (l.followUpAt ? ymdL(l.followUpAt) : "");
+    hint.classList.toggle("hide", !willStart && !willRestart);
     if (willStart) hint.textContent = `Saving starts ${D.followups.count} follow-up text${D.followups.count === 1 ? "" : "s"} on the follow-up date. They stop as soon as the customer replies.`;
+    if (willRestart) hint.textContent = `Saving starts the follow-up texts over on ${fmtD(fromYmd(fuVal))}. They stop again if the customer replies.`;
     const ep = $("#ldEarn", el);
     if (ep) {
       const pay = D.pay, guy = $("#ldGuy", el).checked, price = Number(String($("#ldPrice", el).value).replace(/[$,]/g, "")) || 0;
@@ -1092,6 +1095,7 @@ function openLead(id) {
     } catch (e) { toast(e.message, { tone: "bad" }); b.disabled = false; }
   }));
   ["#ldPrice", "#ldQuote"].forEach((s) => $(s, el).addEventListener("input", showFields));
+  $("#ldFu", el).addEventListener("change", showFields);
   $("#ldGuy", el)?.addEventListener("change", showFields);
   showFields();
   const body = () => {

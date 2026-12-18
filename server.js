@@ -626,6 +626,10 @@ app.patch("/api/leads/:id", allow("owner", "va"), express.json(), (req, res) => 
     lead.seq.nextAt = stepTime(lead, 0).toISOString();
     note(lead, who, `Follow-up texts moved: first one ${fmtWhen(lead.seq.nextAt)}`);
   }
+  // Conversation went quiet after a reply (or the texts ran out): a new follow-up date starts them over.
+  else if (lead.stage === "follow_up" && lead.followUpAt && lead.followUpAt !== before.followUpAt && lead.seq && lead.seq.status !== "active" && !b.seqAction) {
+    startSeq(lead, who, { fresh: true });
+  }
   if (b.seqAction === "stop") stopSeq(lead, who, `Follow-up texts stopped by ${who}`);
   if (b.seqAction === "start" && lead.stage === "follow_up") {
     if (!followupSettings().enabled) return res.status(400).json({ error: "Follow-up texts are turned off in Settings" });
