@@ -275,8 +275,8 @@ export const DEFAULT_FOLLOWUPS = {
 export const DEFAULT_ESTIMATE = {
   enabled: true, afterNoReply: "follow_up", followUpInDays: 14,
   steps: [
-    { day: 2, text: "Hey {first_name}, it's Chase with {company}. Did you get a chance to look over the estimate for your {service}? Happy to answer any questions." },
-    { day: 4, text: "Hi {first_name}, just following up on your {service} estimate. If it looks good, reply here and we'll get you on the schedule." },
+    { day: 1, text: "Hey {first_name}, it's Chase with {company}. Did you get a chance to look over the estimate for your {service}? Happy to answer any questions." },
+    { day: 3, text: "Hi {first_name}, just following up on your {service} estimate. If it looks good, reply here and we'll get you on the schedule." },
     { day: 7, text: "Hey {first_name}, last check-in on your estimate. No pressure, it's here whenever you're ready. Just reply and we'll get you taken care of." },
   ],
 };

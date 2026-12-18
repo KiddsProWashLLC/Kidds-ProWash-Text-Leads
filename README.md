@@ -48,7 +48,7 @@ One web app, styled to match ReWash Club. What you see depends on who signs in:
   instant text that went out, notes, and a history of every change.
 - **Follow-ups (VA):** overdue, today, upcoming and undated follow-ups.
 - **Estimate follow-ups:** a lead marked Estimate sent gets up to 3 texts from your Quo line
-  (2, 4 and 7 days after it was marked, by default). If they never reply, the lead moves to
+  (1, 3 and 7 days after it was marked, by default). If they never reply, the lead moves to
   Follow up with a date 14 days out (or stays in Estimate sent, your choice in Settings).
 - **Follow-up texts:** a lead marked Follow up gets up to 3 texts (on the follow-up date, then
   2 and 5 days later by default).
