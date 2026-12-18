@@ -64,8 +64,9 @@ One web app, styled to match ReWash Club. What you see depends on who signs in:
   job price and what he earned. Phone numbers, addresses, notes and messages never leave the
   server for his login.
 
-Pay rules: $5 for every lead he sends (counted the week it comes in) + 12% of the job price for every
-job marked Won (counted the week it's marked Won). Leads added by hand count only if
+Pay rules: $5 for every lead he sends that we don't win (counted the week it comes in). For a Won
+job he gets 12% of the job price instead, counted the week of the job date (a Won job with no job
+date isn't paid until one is set). Leads added by hand count only if
 "Came from the lead guy" is checked.
 
 ## What the lead text must look like

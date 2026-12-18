@@ -165,6 +165,8 @@ function load() {
         fromLeadGuy: l.fromLeadGuy ?? l.source === "auto",
         closedAt: l.stage === "won" ? (l.closedAt || l.stageChangedAt || l.createdAt) : null,
       }))
+      // Jobs won before job dates existed were already done: their job date is the day they closed.
+      .map((l) => (l.jobDate === undefined ? { ...l, jobDate: l.stage === "won" && l.closedAt ? l.closedAt : null } : l))
       .map((l) => (l.seq && !l.seq.kind ? { ...l, seq: { ...l.seq, kind: "followup" } } : l))
       // A closed date can't be in the future (a phone in another time zone once filled in "tomorrow").
       .map((l) => (l.closedAt && Date.parse(l.closedAt) > Date.now() + 3600e3 ? { ...l, closedAt: l.stageChangedAt && Date.parse(l.stageChangedAt) <= Date.now() ? l.stageChangedAt : new Date().toISOString() } : l));
@@ -200,6 +202,7 @@ function newLead(fields, source) {
     stage, stageChangedAt: now,
     closedAt: stage === "won" ? ((dateToIso(fields.closedAt) && Date.parse(dateToIso(fields.closedAt)) <= Date.now() ? dateToIso(fields.closedAt) : null) || now) : null,
     followUpAt: stage === "follow_up" ? dateToIso(fields.followUpAt) : null,
+    jobDate: stage === "won" ? dateToIso(fields.jobDate) : null,
     fromLeadGuy: source === "auto" ? true : !!fields.fromLeadGuy,
     quote: num(fields.quote), wonAmount: num(fields.wonAmount),
     lostReason: LOST_REASONS.includes(fields.lostReason) ? fields.lostReason : null, notes: fields.notes || "",
@@ -649,6 +652,7 @@ app.patch("/api/leads/:id", allow("owner", "va"), express.json(), (req, res) => 
     if (iso && Date.parse(iso) > Date.now()) iso = ymd(new Date()) === b.closedAt ? new Date().toISOString() : null; // never in the future
     if (iso && (!lead.closedAt || ymd(lead.closedAt) !== b.closedAt)) lead.closedAt = iso;
   }
+  if ("jobDate" in b && lead.stage === "won") lead.jobDate = dateToIso(b.jobDate);
   if ("fromLeadGuy" in b && req.role === "owner") lead.fromLeadGuy = !!b.fromLeadGuy;
   if ("followUpAt" in b) lead.followUpAt = dateToIso(b.followUpAt);
   if (lead.stage !== "follow_up") lead.followUpAt = null;
@@ -685,6 +689,7 @@ app.patch("/api/leads/:id", allow("owner", "va"), express.json(), (req, res) => 
   if (lead.quote !== before.quote) note(lead, who, `Estimate: ${usd(lead.quote)}`);
   if (lead.wonAmount !== before.wonAmount && lead.stage === "won") note(lead, who, `Job price: ${usd(lead.wonAmount)}`);
   if (lead.lostReason !== before.lostReason && lead.lostReason) note(lead, who, `Lost reason: ${lead.lostReason}`);
+  if (lead.stage === "won" && lead.jobDate !== before.jobDate) note(lead, who, lead.jobDate ? `Job date: ${dayLabel(lead.jobDate)}` : "Job date cleared");
   if (lead.closedAt && before.closedAt && ymd(lead.closedAt) !== ymd(before.closedAt)) note(lead, who, `Closed date: ${dayLabel(lead.closedAt)}`);
   if ((lead.notes || "") !== (before.notes || "")) note(lead, who, "Notes updated");
   if (["name", "phone", "address", "request", "service"].some((f) => lead[f] !== before[f])) note(lead, who, "Details edited");
@@ -781,6 +786,7 @@ app.get("/api/partner", allow("partner", "owner"), (req, res) => {
       id: l.id, createdAt: l.createdAt, name: shortName(l.name), service: l.service,
       status: PARTNER_STATUS[l.stage] || "In progress",
       price: l.stage === "won" ? l.wonAmount : null, closedAt: l.stage === "won" ? l.closedAt : null,
+      jobDate: l.stage === "won" ? l.jobDate : null,
       fee: e.fee, commission: e.commission, earned: e.total,
     };
   });

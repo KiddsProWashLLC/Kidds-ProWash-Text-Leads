@@ -92,7 +92,7 @@ function stagePill(stage, l) {
 }
 const earning = (l) => {
   const pay = S.data?.pay; if (!pay || !l.fromLeadGuy) return 0;
-  return r2(pay.leadFee + (l.stage === "won" && l.wonAmount ? l.wonAmount * pay.rate / 100 : 0));
+  return r2(l.stage === "won" ? (l.wonAmount ? l.wonAmount * pay.rate / 100 : 0) : pay.leadFee);
 };
 
 // ---------- nav ----------
@@ -658,15 +658,15 @@ function weekStatus(w) {
 const weekRange = (w) => `${fmtD(fromYmd(w.weekStart))} – ${fmtD(fromYmd(w.weekEnd))}`;
 function weeksTable(weeks, fee, rate, canPay) {
   if (!weeks.length) return emptyHtml("wallet", "No weeks here", "Weeks with leads or closed jobs show up here.");
-  return `<table class="tbl lt"><thead><tr><th>Week</th><th>Leads × ${money2(fee)}</th><th>Closed jobs × ${rate}%</th><th class="r">Total</th><th>Status</th>${canPay ? `<th class="r"><span class="sr">Action</span></th>` : ""}</tr></thead><tbody>
+  return `<table class="tbl lt"><thead><tr><th>Week</th><th>Leads × ${money2(fee)}</th><th>Jobs done × ${rate}%</th><th class="r">Total</th><th>Status</th>${canPay ? `<th class="r"><span class="sr">Action</span></th>` : ""}</tr></thead><tbody>
     ${weeks.map((w) => { const [tone, label] = weekStatus(w); const total = w.status === "paid" ? w.paidTotal : w.total; return `<tr><td><b>${weekRange(w)}</b><div class="help">Pays Sun ${fmtD(fromYmd(w.payDate))}</div></td>
       <td><span class="wk-math">${w.leadCount} × ${money2(fee)} = </span><b>${money2(w.leadFees)}</b></td>
-      <td><span class="wk-math">${money(w.closedRevenue)} × ${rate}% = </span><b>${money2(w.commission)}</b>${w.missingPrice ? `<div class="help" style="color:var(--warn)">${w.missingPrice} closed job${w.missingPrice === 1 ? " has" : "s have"} no price</div>` : ""}</td>
+      <td><span class="wk-math">${money(w.closedRevenue)} × ${rate}% = </span><b>${money2(w.commission)}</b>${w.missingPrice ? `<div class="help" style="color:var(--warn)">${w.missingPrice} job${w.missingPrice === 1 ? " has" : "s have"} no price</div>` : ""}${w.needsJobDate ? `<div class="help" style="color:var(--warn)">${w.needsJobDate} won job${w.needsJobDate === 1 ? " needs" : "s need"} a job date</div>` : ""}${w.upcomingJobs ? `<div class="help">${w.upcomingJobs} won job${w.upcomingJobs === 1 ? "" : "s"} scheduled for later weeks</div>` : ""}</td>
       <td class="r"><b>${money2(total)}</b>${w.status === "paid" && w.changedSincePaid ? `<div class="help">${w.changedSincePaid > 0 ? "+" : ""}${money2(w.changedSincePaid)} since paid</div>` : ""}</td>
       <td><span class="pill ${tone}">${label}</span></td>
       ${canPay ? `<td class="r">${w.status === "due" ? `<button class="btn sm primary" data-pay="${w.weekStart}">Mark paid</button>` : w.status === "paid" ? `<button class="btn sm ghost" data-unpay="${w.weekStart}">Mark unpaid</button>` : ""}</td>` : ""}</tr>`; }).join("")}</tbody></table>
     <div class="rows">${weeks.map((w) => { const [tone, label] = weekStatus(w); const total = w.status === "paid" ? w.paidTotal : w.total; return `<div class="row"><b>${weekRange(w)}</b><span class="rt"><b>${money2(total)}</b></span>
-      <span class="s">${w.leadCount} leads × ${money2(fee)} + ${rate}% of ${money(w.closedRevenue)}</span><span><span class="pill ${tone}">${label}</span></span>
+      <span class="s">${w.leadCount} leads × ${money2(fee)} + ${rate}% of ${money(w.closedRevenue)}${w.needsJobDate ? ` · ${w.needsJobDate} need a job date` : ""}</span><span><span class="pill ${tone}">${label}</span></span>
       ${canPay ? `<span class="rt">${w.status === "due" ? `<button class="btn sm primary" data-pay="${w.weekStart}">Mark paid</button>` : w.status === "paid" ? `<button class="btn sm ghost" data-unpay="${w.weekStart}">Mark unpaid</button>` : ""}</span>` : ""}</div>`; }).join("")}</div>`;
 }
 function monthsTable(weeks, year) {
@@ -711,7 +711,7 @@ function viewPayouts() {
   if (!years.length) years.push(new Date().getFullYear());
   st.year = years.includes(st.year) ? st.year : years[0];
   $("#page").innerHTML = `
-  <div class="ph"><div><h1>Payouts</h1><p>${esc(pay.partnerName)}: ${money2(pay.leadFee)} per lead + ${pay.rate}% of closed jobs, paid each Sunday for the Sunday–Saturday week before.</p></div>
+  <div class="ph"><div><h1>Payouts</h1><p>${esc(pay.partnerName)}: ${money2(pay.leadFee)} per lead we don't win, or ${pay.rate}% of the job when we do, counted the week of the job date. Paid each Sunday for the Sunday–Saturday week before.</p></div>
     <div class="acts">${periodHtml("pP", st.p)}</div></div>
   <div class="stack">
     <div class="tiles auto">${payTiles(D.weeks, { owner: true }).map(tileHtml).join("")}</div>
@@ -777,6 +777,7 @@ function viewMyPay() {
   $("#mpMore").addEventListener("click", (e) => openMenu(e.currentTarget, `<button data-m="export">${ic("download")}Export to spreadsheet</button>`, () => downloadCsv("my-payouts.csv", [["Week start", "Week end", "Pay date", "Leads", "Lead pay", "Closed jobs", "Commission", "Total", "Status"], ...D.weeks.map((w) => [w.weekStart, w.weekEnd, w.payDate, w.leadCount, w.leadFees, w.closedCount, w.commission, w.status === "paid" ? w.paidTotal : w.total, weekStatus(w)[1]])])));
 }
 const P_STATUS = { "Closed": "ok", "Not closed": "bad", "In progress": "info", "Not a good fit": "idle" };
+const rateTxt = (l) => (l.jobDate && Date.parse(l.jobDate) > Date.now() ? "paid after the job" : l.jobDate ? "job commission" : "paid once the job is scheduled");
 function viewMyLeads() {
   const D = S.partner;
   const F = S.myLeadsF ||= { q: "", f: "all", shown: 50 };
@@ -802,7 +803,7 @@ function viewMyLeads() {
     $("#mList").innerHTML = rows.length ? `
       <table class="tbl lt"><thead><tr><th>Name</th><th>Service</th><th>Status</th><th class="r">Job price</th><th class="r">You earn</th><th>Date</th></tr></thead><tbody>
       ${shown.map((l) => `<tr><td><div class="who"><span class="av">${esc(initials(l.name))}</span><div><b>${esc(l.name)}</b></div></div></td><td>${esc(l.service)}</td><td><span class="pill ${P_STATUS[l.status] || "idle"}">${esc(l.status)}</span></td>
-        <td class="r">${l.price != null ? money(l.price) : "—"}</td><td class="r"><b>${money2(l.earned)}</b>${l.commission ? `<div class="help">${money2(l.fee)} + ${money2(l.commission)}</div>` : ""}</td><td>${fmtD(l.createdAt)}</td></tr>`).join("")}</tbody></table>
+        <td class="r">${l.price != null ? money(l.price) : "—"}</td><td class="r"><b>${money2(l.earned)}</b>${l.commission ? `<div class="help">${rateTxt(l)}</div>` : ""}</td><td>${l.jobDate ? `Job ${fmtD(l.jobDate)}` : l.status === "Closed" ? "Job not scheduled" : fmtD(l.createdAt)}</td></tr>`).join("")}</tbody></table>
       <div class="rows">${shown.map((l) => `<div class="row"><b>${esc(l.name)}</b><span class="rt"><b>${money2(l.earned)}</b></span><span class="s">${esc(l.service)}${l.price != null ? ` · ${money(l.price)} job` : ""} · ${fmtD(l.createdAt)}</span><span><span class="pill ${P_STATUS[l.status] || "idle"}">${esc(l.status)}</span></span></div>`).join("")}</div>
       ${rows.length > shown.length ? `<div class="morewrap"><button class="btn" id="mMoreRows">Show more</button></div>` : ""}`
       : emptyHtml("inbox", D.leads.length ? "Nothing here" : "No leads yet", D.leads.length ? "Try another filter or search." : "Leads you send show up here with what you earned.");
@@ -1069,6 +1070,7 @@ function openLead(id) {
         <div class="field full" id="fuWrap"><label for="ldFu">Follow-up date</label><input class="inp" type="date" id="ldFu" value="${l?.followUpAt ? etYmd(l.followUpAt) : ""}"></div>
         <div class="field"><label for="ldQuote">Estimate</label><div class="box"><span>$</span><input id="ldQuote" inputmode="decimal" placeholder="0" value="${l?.quote ?? ""}"></div></div>
         <div class="field" id="priceWrap"><label for="ldPrice">Job price</label><div class="box"><span>$</span><input id="ldPrice" inputmode="decimal" placeholder="0" value="${l?.wonAmount ?? ""}"></div></div>
+        <div class="field" id="jobWrap"><label for="ldJob">Job date</label><input class="inp" type="date" id="ldJob" value="${l?.jobDate ? etYmd(l.jobDate) : ""}"></div>
         <div class="field" id="closedWrap"><label for="ldClosed">Closed on</label><input class="inp" type="date" id="ldClosed" max="${etYmd(new Date())}" value="${l?.closedAt ? etYmd(l.closedAt) : etYmd(new Date())}"></div>
         <div class="field full" id="lostWrap"><label for="ldLost">Why we lost it</label><select id="ldLost"><option value="">Pick a reason</option>${D.lostReasons.map((r) => `<option ${l?.lostReason === r ? "selected" : ""}>${esc(r)}</option>`).join("")}</select></div>
       </div>
@@ -1096,6 +1098,7 @@ function openLead(id) {
     $("#fuWrap", el).classList.toggle("hide", stage !== "follow_up");
     $("#priceWrap", el).classList.toggle("hide", stage !== "won");
     $("#closedWrap", el).classList.toggle("hide", stage !== "won");
+    $("#jobWrap", el).classList.toggle("hide", stage !== "won");
     $("#lostWrap", el).classList.toggle("hide", stage !== "lost");
     if (stage === "won" && !$("#ldPrice", el).value && $("#ldQuote", el).value) $("#ldPrice", el).value = $("#ldQuote", el).value;
     if (stage === "follow_up" && !$("#ldFu", el).value) $("#ldFu", el).value = etYmd(Date.now() + 864e5);
@@ -1111,7 +1114,10 @@ function openLead(id) {
     const ep = $("#ldEarn", el);
     if (ep) {
       const pay = D.pay, guy = $("#ldGuy", el).checked, price = Number(String($("#ldPrice", el).value).replace(/[$,]/g, "")) || 0;
-      ep.textContent = guy ? `Lead guy earns ${money2(pay.leadFee)} for this lead${stage === "won" ? ` + ${pay.rate}% of the job (${money2(price * pay.rate / 100)})` : ""}.` : "This lead doesn't count toward the lead guy's pay.";
+      const jd = $("#ldJob", el).value;
+      ep.textContent = !guy ? "This lead doesn't count toward the lead guy's pay."
+        : stage !== "won" ? `Lead guy earns ${money2(pay.leadFee)} for this lead.`
+        : `Lead guy earns ${pay.rate}% of the job (${money2(price * pay.rate / 100)}) instead of the ${money2(pay.leadFee)} lead fee, ${jd ? `in his pay for the week of ${fmtD(fromYmd(jd))}` : "once you put in the job date"}.`;
     }
   };
   $$("#ldStages .opt", el).forEach((b) => b.addEventListener("click", () => { stage = b.dataset.st; $$("#ldStages .opt", el).forEach((x) => x.setAttribute("aria-pressed", x.dataset.st === stage)); showFields(); }));
@@ -1123,13 +1129,13 @@ function openLead(id) {
       toast(b.dataset.seq === "stop" ? "Follow-up texts stopped" : "Follow-up texts scheduled", { tone: b.dataset.seq === "stop" ? "warn" : "ok" });
     } catch (e) { toast(e.message, { tone: "bad" }); b.disabled = false; }
   }));
-  ["#ldPrice", "#ldQuote"].forEach((s) => $(s, el).addEventListener("input", showFields));
+  ["#ldPrice", "#ldQuote", "#ldJob"].forEach((s) => $(s, el).addEventListener("input", showFields));
   $("#ldFu", el).addEventListener("change", showFields);
   $("#ldGuy", el)?.addEventListener("change", showFields);
   showFields();
   const body = () => {
     const b = { stage, quote: $("#ldQuote", el).value, name: $("#ldName", el).value.trim(), phone: $("#ldPhone", el).value, address: $("#ldAddr", el).value, service: $("#ldSvc", el).value, request: $("#ldReq", el).value, notes: $("#ldNotes", el).value };
-    if (stage === "won") { b.wonAmount = $("#ldPrice", el).value; b.closedAt = $("#ldClosed", el).value; }
+    if (stage === "won") { b.wonAmount = $("#ldPrice", el).value; b.closedAt = $("#ldClosed", el).value; b.jobDate = $("#ldJob", el).value; }
     if (stage === "follow_up") b.followUpAt = $("#ldFu", el).value;
     if (stage === "lost") b.lostReason = $("#ldLost", el).value || null;
     if (owner) b.fromLeadGuy = $("#ldGuy", el).checked;
@@ -1146,7 +1152,7 @@ function openLead(id) {
         closeLayer(); await refresh();
         toast(created.text?.status === "sent" ? `${created.name} added and texted` : `${created.name} added`);
       } else {
-        const prev = { stage: l.stage, quote: l.quote ?? "", wonAmount: l.wonAmount ?? "", followUpAt: l.followUpAt ? etYmd(l.followUpAt) : "", lostReason: l.lostReason, closedAt: l.closedAt ? etYmd(l.closedAt) : undefined, name: l.name, phone: l.phone, address: l.address, service: l.service, request: l.request, notes: l.notes, fromLeadGuy: l.fromLeadGuy };
+        const prev = { stage: l.stage, quote: l.quote ?? "", wonAmount: l.wonAmount ?? "", followUpAt: l.followUpAt ? etYmd(l.followUpAt) : "", lostReason: l.lostReason, closedAt: l.closedAt ? etYmd(l.closedAt) : undefined, jobDate: l.jobDate ? etYmd(l.jobDate) : "", name: l.name, phone: l.phone, address: l.address, service: l.service, request: l.request, notes: l.notes, fromLeadGuy: l.fromLeadGuy };
         const changedStage = b.stage !== l.stage;
         await api(`/api/leads/${l.id}`, { method: "PATCH", body: b });
         closeLayer(); await refresh();
