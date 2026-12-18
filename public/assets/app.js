@@ -917,17 +917,21 @@ function setNumbers() {
       </div>
       <div class="card-f savebar"><button class="btn primary" id="numSave" ${JSON.stringify(nums) === JSON.stringify(T.leadSources) ? "disabled" : ""}>Save numbers</button></div></section>`;
     $$("[data-rm]").forEach((b) => b.addEventListener("click", () => { nums.splice(+b.dataset.rm, 1); draw(); }));
-    const add = () => {
-      const v = $("#numIn").value, d = v.replace(/\D/g, "");
-      const ten = d.length === 11 && d[0] === "1" ? d.slice(1) : d;
-      if (ten.length !== 10) { $("#numErr").textContent = "Enter a 10-digit US number"; $("#numErr").style.color = "var(--bad)"; return; }
+    // Turn what's typed in the box into a number on the list. Returns false if it isn't a valid number.
+    const takeTyped = () => {
+      const v = $("#numIn").value.trim(); if (!v) return true;
+      const d = v.replace(/\D/g, ""), ten = d.length === 11 && d[0] === "1" ? d.slice(1) : d;
+      if (ten.length !== 10) { $("#numErr").textContent = "Enter a 10-digit US number, like (540) 739-7886"; $("#numErr").style.color = "var(--bad)"; $("#numIn").focus(); return false; }
       const f = `(${ten.slice(0, 3)}) ${ten.slice(3, 6)}-${ten.slice(6)}`;
       if (!nums.includes(f)) nums.push(f);
-      draw(); $("#numIn").focus();
+      return true;
     };
+    const add = () => { if (takeTyped()) { draw(); $("#numIn").focus(); } };
     $("#numAdd").addEventListener("click", add);
     $("#numIn").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); add(); } });
+    $("#numIn").addEventListener("input", () => { $("#numErr").textContent = ""; $("#numSave").disabled = !$("#numIn").value.trim() && JSON.stringify(nums) === JSON.stringify(T.leadSources); });
     $("#numSave").addEventListener("click", async () => {
+      if (!takeTyped()) return;
       const prev = [...T.leadSources];
       try { Object.assign(T, await api("/api/settings/lead-sources", { method: "POST", body: { numbers: nums } })); nums = [...T.leadSources]; draw();
         toast("Lead numbers saved", { undo: async () => { Object.assign(T, await api("/api/settings/lead-sources", { method: "POST", body: { numbers: prev } })); nums = [...T.leadSources]; draw(); } }); }
